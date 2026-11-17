@@ -1,0 +1,29 @@
+{
+  "recordedUtc": "2026-11-17T09:09:55.5831706Z",
+  "realWorldAcceptance": {
+    "status": "USER-CONFIRMED",
+    "result": "SUCCESSFUL",
+    "source": "Mission 03 user statement: personally logged in through the COG Windows application and successfully used the software."
+  },
+  "isolatedHomeAuthentication": {
+    "status": "NOT YET VERIFIED",
+    "mandatoryForRelease": true,
+    "requirement": "Committed docs/BUILD.md manual acceptance and docs/TEST-RESULTS.md release gate",
+    "initialObservation": "Not logged in in a separate test environment; not a failure of the working COG session.",
+    "lastObservedState": "Unauthenticated",
+    "exitCode": 1,
+    "sameHomeVerified": true,
+    "credentialStore": "file",
+    "procedure": "Official codex login --device-auth; user-controlled browser authorization",
+    "verificationCommand": "codex -c cli_auth_credentials_store=\"file\" login status",
+    "liveModelRequestTested": false
+  },
+  "preservation": {
+    "originalFilesUnchanged": true,
+    "existingCredentialsCopied": false,
+    "existingCredentialsMoved": false,
+    "logoutPerformed": false,
+    "existingBrowserProfileUsed": false,
+    "reinstalled": false
+  }
+}

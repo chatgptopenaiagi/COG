@@ -1,0 +1,44 @@
+{
+  "dateUtc": "2026-11-17T09:07:01.8058969Z",
+  "version": "1.0.0",
+  "setupSha256": "cfae3def55c2547f70b693be01c9194dc4121405f25f903511e0bea57a273297",
+  "applicationSourceBaseline": "4d75df5",
+  "payloadFileCount": 400,
+  "rebuilt": false,
+  "reinstalled": false,
+  "installerLifecycle": "Prior successful install/uninstall evidence reused only after exact installer SHA-256 match; not rerun over the working installation.",
+  "checks": [
+    {
+      "name": "Installer is the previously installation-tested artifact",
+      "passed": true
+    },
+    {
+      "name": "Prior installation and uninstallation checks all passed",
+      "passed": true
+    },
+    {
+      "name": "Installer inputs contain only application and runtime files",
+      "passed": true
+    },
+    {
+      "name": "All installed payload files match the preserved publish payload",
+      "passed": true
+    },
+    {
+      "name": "Installed product version is 1.0.0",
+      "passed": true
+    },
+    {
+      "name": "Application and installer source unchanged from tested baseline",
+      "passed": true
+    },
+    {
+      "name": "Regression executable uses the same core assembly as the installer",
+      "passed": true
+    },
+    {
+      "name": "Publication source and documentation contain no NUL corruption",
+      "passed": true
+    }
+  ]
+}

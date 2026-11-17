@@ -4,7 +4,7 @@
 
 COG 1.0.0 has been implemented as a native WPF Windows x64 application in `C:\xampp\COG`. It has a working DPAPI vault, official Codex integration, PowerShell 7.7+ launch controls, Chromium configuration, bounded local authentication monitoring, GitHub CLI status, and activity logs. A self-contained Windows installer has been built and exercised through installation, application launch, terminal launch, and uninstallation.
 
-This is a local release candidate. The full mission is not yet complete: a human must finish a fresh official ChatGPT browser login before the conditional public repository and release steps can proceed. No public GitHub repository or release has been created as part of this run.
+The owner has explicitly confirmed successful real-world login through COG and successful application use: **USER-CONFIRMED SUCCESSFUL**. The separate isolated-home fresh-login test is **NOT YET VERIFIED** and remains mandatory under the committed release criteria. Its initial unauthenticated state does not invalidate the working session. Public publication is conditional on that test and the final checks.
 
 ## Existing environment preserved
 
@@ -40,4 +40,6 @@ The current installer SHA-256 is recorded in `docs/verification/SHA256SUMS.txt` 
 
 ## Remaining acceptance
 
-Complete the browser-login procedure in a separate Codex home, record the actual outcome, and restore the original home. Once acceptance passes, update the release notes/status, rerun the publication audit, commit the reports, and publish the public repository and verified installer release. Existing authorization to publish is sufficient after the stated gate passes; no separate publication permission is needed.
+Mission 03 runs official device authorization directly in the previously prepared isolated Codex home, with file credential storage and a new Chromium profile. COG settings remain pointed at the original working home. Verification records only status, exit code, same-home identity and protected-file equality. The owner completes browser authorization; no existing credential is copied, moved, replaced or logged out.
+
+Eight zero-filled tracked documentation/evidence/script files were preserved locally and recovered from Git; two zero-filled untracked evidence files were preserved and regenerated. Application source and installer source remain unchanged. The release uses the existing installer; no component was rebuilt and no software was reinstalled. Fresh regression runs cover the packaged core assembly (48 checks), publication audit (4 checks), installed GUI/terminal (10 checks), and artifact integrity (8 checks). The earlier installer lifecycle evidence remains explicitly dated and valid only for the matching SHA-256.

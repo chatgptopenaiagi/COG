@@ -36,7 +36,11 @@ The GUI smoke test expects an existing ChatGPT-authenticated Codex home. The ins
 5. Standard browser flow can be tested separately only when the selected Chromium is the Windows HTTPS default. COG does not change this automatically.
 6. Restore the original Codex home in settings. Keep the test home's credentials private; do not add them to Git.
 
-Record actual observations in TEST-RESULTS.md. Only then authorize the publication script by supplying its acceptance switch; the switch is an attestation of completed testing, not a test implementation.
+Record human observations separately from automatic status checks in TEST-RESULTS.md and `docs/verification/auth-acceptance.json`. An isolated home's lack of credentials is not evidence against an existing working home. The committed release gate requires the separate fresh-login test.
+
+For Mission 03, `scripts/mission03-auth.ps1` resumes the previously prepared isolated test home without changing COG settings. `-Action Start` launches the official device flow once, with file storage confined to that home and a new Chromium profile; `-Action Status` checks the identical home and records only sanitized status and preservation results. It never copies credentials. Local session paths and integrity hashes remain under ignored `artifacts/`.
+
+Before publication, rerun the regression executable using the packaged `COG.Core.dll`, the publication-audit tests and the installed GUI test. Run `scripts/verify-release.ps1` to verify the retained installer hash and payload, then `scripts/publish.ps1 -CheckOnly`. Commit the verified source and reports before running `scripts/publish.ps1`. It checks both acceptance evidence types, existing GitHub owner authentication, all reports and installer integrity before any public write. It creates or reuses only the public `chatgptopenaiagi/COG`, pushes without force, and publishes the installer, source archive and checksum manifest.
 
 ## Installer behavior
 

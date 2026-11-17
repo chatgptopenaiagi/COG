@@ -1,0 +1,10 @@
+{
+  "dateUtc": "2026-11-17T09:10:47.5924519Z",
+  "checks": [
+    {
+      "name": "Publication preflight refuses an unverified mandatory isolated home despite successful human acceptance",
+      "passed": true,
+      "observedExitCode": 1
+    }
+  ]
+}

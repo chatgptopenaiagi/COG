@@ -6,7 +6,9 @@ COG is an independent utility. It has no dependency on, integration with, or lau
 
 ## Current delivery status
 
-Version 1.0.0 is a **local release candidate**. Automated core, GUI, terminal, browser-launch, installation, and uninstallation checks pass. Complete new-account browser authorization still requires a human acceptance test. Public repository creation and release publication are held until that test is complete, in accordance with the project's release gate.
+Version 1.0.0 is the Mission 03 release candidate. The owner personally logged in through the Windows application and successfully used it: **USER-CONFIRMED SUCCESSFUL**. This human acceptance is distinct from the separate isolated-home authentication test, which is **NOT YET VERIFIED**. An empty test home's `Not logged in` result says nothing about the owner's working COG session.
+
+Final core, installed GUI, terminal, and publication-audit regression checks pass. The existing installer and installation are preserved; no working component was rebuilt or reinstalled. Publication remains conditional on the mandatory isolated-home test and final release audit.
 
 See [verification results](docs/TEST-RESULTS.md) and the [engineering report](docs/ENGINEERING-REPORT.md).
 

@@ -2,11 +2,15 @@
 
 Date: 2026-11-17. Windows x64 engineering host; OS build 29695. PowerShell 7.7.0, Codex CLI 0.169.0, Ungoogled Chromium installation with Chromium product version 157.0.8103.78, Git 2.56.0, GitHub CLI 2.104.0, .NET SDK 10.0.404, Inno Setup 7.1.1.
 
-Interactive login acceptance: PENDING
+Real-world COG login and application acceptance: **USER-CONFIRMED SUCCESSFUL**.
+
+Isolated-home authentication: **NOT YET VERIFIED**. This is a separate environment. Its initial `Not logged in` result is not a failed acceptance test of the owner's working COG session.
+
+Evidence provenance: the owner explicitly confirmed personal login and successful use in Mission 03. This is human evidence, not an invented automated end-to-end result. Sanitized authentication and preservation evidence is in [auth-acceptance.json](verification/auth-acceptance.json).
 
 ## Automated results
 
-The final Release build completed with zero warnings and zero errors. The executable core suite passed 48 of 48 checks. Four publication-audit regression checks also passed. Machine-readable, nonsecret evidence is in [verification](verification/).
+The existing Release build previously completed with zero warnings and zero errors. Mission 03 did not rebuild it. The executable core suite was rerun against the exact packaged core assembly and passed 48 of 48 checks. Four publication-audit regression checks and ten installed GUI/terminal checks also passed again. All 400 installed payload files match the preserved publish payload. Machine-readable, nonsecret evidence is in [verification](verification/).
 
 | Requested verification | Actual result |
 |---|---|
@@ -15,7 +19,8 @@ The final Release build completed with zero warnings and zero errors. The execut
 | Codex detection | PASS: verifies native executable and npm shims by version command |
 | Authentication status | PASS: existing ChatGPT session, empty isolated home, API-key fixture, unknown/error/timeout cases |
 | Browser selection | PASS: Chromium metadata/path checks, rejected wrong/missing/unconfirmed paths, selected executable launched visibly with separate test profile |
-| Interactive browser authentication | PARTIAL: official CLI commands and browser routing verified; complete new-account sign-in requires human acceptance |
+| Real-world COG login and application use | USER-CONFIRMED SUCCESSFUL: explicit owner statement in Mission 03 |
+| Separate isolated-home authentication | NOT YET VERIFIED: mandatory fresh-login gate; no inference about the working session |
 | Encrypted credential vault | PASS: DPAPI round-trip, metadata encryption, replacement, deletion, tamper rejection, failed-decryption preservation |
 | No secrets in logs | PASS: generated secret excluded; log API accepts only event enum values |
 | No plaintext credentials in Git | PASS after staged-source publication audit; no user credentials were used in test fixtures |
@@ -32,6 +37,10 @@ An inherited-output-pipe regression reproduced a command deadline overrun in the
 
 ## Release gate
 
-The new ChatGPT login test remains pending. The test cannot be completed by collecting a password, importing cookies, or automating account authorization. Follow the [manual acceptance procedure](BUILD.md). Public repository creation and release publication remain pending until this gate is satisfied. The publication script refuses to run without recorded acceptance and validates the installer hash against the installation test.
+The committed pre-Mission 03 release requirements explicitly require a fresh login in a separate Codex home. That isolated test remains mandatory; the owner's real-world acceptance does not fabricate a result for it. The official device flow is launched with `cli_auth_credentials_store="file"`, and verification uses the identical test home and storage option. Passwords, device codes, tokens and browser cookies are never collected in test reports. The existing COG settings continue to select the original home.
+
+The publication script requires both the human-confirmed acceptance and a successful official CLI status check in the same isolated home, plus preservation, regression and artifact checks. There is no acceptance switch that can bypass missing evidence.
+
+The installer lifecycle report is retained from the earlier successful installation/uninstallation test and bound to the unchanged installer SHA-256. Mission 03 reran the installed GUI and terminal checks; it did not rerun installation/uninstallation over the working installation. Separate reports preserve those dates and scopes.
 
 The installer is unsigned. No claim is made about SmartScreen reputation, every Windows 11 patch level, arbitrary portable installation locations, or future Codex CLI compatibility.
