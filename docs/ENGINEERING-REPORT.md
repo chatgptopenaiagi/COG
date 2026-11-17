@@ -32,8 +32,11 @@ See [TEST-RESULTS.md](TEST-RESULTS.md) and its JSON evidence for the precise bou
 - Installer: `artifacts\release\COG-Setup.exe`.
 - Installer checksum: `artifacts\release\SHA256SUMS.txt`.
 - Self-contained application: `artifacts\publish\COG.exe`.
+- Installed application: `%LOCALAPPDATA%\Programs\COG\COG.exe`, with Desktop and Start menu shortcuts. It was reinstalled after the uninstall test, its executable hash matched the verified publish output, and it was launched visibly.
 - Test evidence: `docs\verification` and local `artifacts` reports.
 - Publication tooling: `scripts\audit-publication.ps1` and `scripts\publish.ps1`.
+
+Final installer SHA-256: `177181ac0a23ef51848d86b7ba022daf3161cdc87ebfcce5f1dda05db040044c`. Its installation-test report records the same hash. The publication audit passed for all 36 staged source/documentation/evidence files. No credential patterns or prohibited private-state paths were found.
 
 ## Remaining acceptance
 
