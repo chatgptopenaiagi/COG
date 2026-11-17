@@ -1,0 +1,178 @@
+{
+  "dateUtc": "2026-11-17T08:09:43.6283968+00:00",
+  "failures": 0,
+  "results": [
+    {
+      "name": "Vault excludes UTF-8 secret",
+      "passed": true
+    },
+    {
+      "name": "Vault excludes UTF-16 secret",
+      "passed": true
+    },
+    {
+      "name": "Metadata is also encrypted",
+      "passed": true
+    },
+    {
+      "name": "Current Windows user decrypts",
+      "passed": true
+    },
+    {
+      "name": "List does not expose secret",
+      "passed": true
+    },
+    {
+      "name": "Explicit replacement",
+      "passed": true
+    },
+    {
+      "name": "Deletion persists",
+      "passed": true
+    },
+    {
+      "name": "ChatGPT passwords rejected",
+      "passed": true
+    },
+    {
+      "name": "Tampered vault fails closed",
+      "passed": true
+    },
+    {
+      "name": "Decryption error preserves vault",
+      "passed": true
+    },
+    {
+      "name": "Log excludes secret and label",
+      "passed": true
+    },
+    {
+      "name": "ChatGPT success parsing",
+      "passed": true
+    },
+    {
+      "name": "API auth distinct from ChatGPT",
+      "passed": true
+    },
+    {
+      "name": "Unauthenticated parsing",
+      "passed": true
+    },
+    {
+      "name": "Bad config is an error",
+      "passed": true
+    },
+    {
+      "name": "Unknown response fails closed",
+      "passed": true
+    },
+    {
+      "name": "Timeout remains error",
+      "passed": true
+    },
+    {
+      "name": "Nonzero exit cannot claim success",
+      "passed": true
+    },
+    {
+      "name": "PowerShell quoting",
+      "passed": true
+    },
+    {
+      "name": "Numeric version ordering",
+      "passed": true
+    },
+    {
+      "name": "PowerShell 7.7\u002B executes",
+      "passed": true
+    },
+    {
+      "name": "Codex version verified",
+      "passed": true
+    },
+    {
+      "name": "Live auth status recognized",
+      "passed": true
+    },
+    {
+      "name": "Empty home is unauthenticated",
+      "passed": true
+    },
+    {
+      "name": "Visible terminal preserves I/O",
+      "passed": true
+    },
+    {
+      "name": "Normal sandbox explicit",
+      "passed": true
+    },
+    {
+      "name": "Full access preserves approvals",
+      "passed": true
+    },
+    {
+      "name": "No silent elevation",
+      "passed": true
+    },
+    {
+      "name": "Ambient API credentials excluded",
+      "passed": true
+    },
+    {
+      "name": "Hung process bounded",
+      "passed": true
+    },
+    {
+      "name": "Chromium discovered",
+      "passed": true
+    },
+    {
+      "name": "Selected browser executable",
+      "passed": true
+    },
+    {
+      "name": "Isolated browser profile",
+      "passed": true
+    },
+    {
+      "name": "Official device URL",
+      "passed": true
+    },
+    {
+      "name": "Unconfirmed browser blocked",
+      "passed": true
+    },
+    {
+      "name": "Wrong executable rejected",
+      "passed": true
+    },
+    {
+      "name": "Missing browser rejected",
+      "passed": true
+    },
+    {
+      "name": "Standard login default guard",
+      "passed": true
+    },
+    {
+      "name": "Git and gh execute",
+      "passed": true
+    },
+    {
+      "name": "GitHub existing session recognized",
+      "passed": true
+    },
+    {
+      "name": "Only one login attempt",
+      "passed": true
+    },
+    {
+      "name": "API key uses standard input",
+      "passed": true
+    },
+    {
+      "name": "Login gate released",
+      "passed": true
+    }
+  ]
+}

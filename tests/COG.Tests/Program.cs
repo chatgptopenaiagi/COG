@@ -1,0 +1,90 @@
+using Cog;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+var results = new List<object>(); int failures = 0;
+void Check(string name, bool passed) { results.Add(new { name, passed }); Console.WriteLine($"{(passed ? "PASS" : "FAIL")} {name}"); if (!passed) failures++; }
+var root = Path.Combine(Path.GetTempPath(), "COG-tests-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
+try
+{
+    var vault = new Vault(root); var id = Guid.NewGuid(); var sentinel = "COG_TEST_" + Guid.NewGuid().ToString("N");
+    vault.Save(new(id, "Synthetic credential", "test-user", CredentialKind.OpenAiApiKey, sentinel));
+    var bytes = File.ReadAllBytes(vault.FilePath);
+    Check("Vault excludes UTF-8 secret", !Encoding.UTF8.GetString(bytes).Contains(sentinel));
+    Check("Vault excludes UTF-16 secret", !Encoding.Unicode.GetString(bytes).Contains(sentinel));
+    Check("Metadata is also encrypted", !Encoding.UTF8.GetString(bytes).Contains("Synthetic credential"));
+    Check("Current Windows user decrypts", vault.Reveal(id) == sentinel);
+    Check("List does not expose secret", !JsonSerializer.Serialize(vault.List()).Contains(sentinel));
+    vault.Save(new(id, "Synthetic credential", "", CredentialKind.OpenAiApiKey, "replacement"));
+    Check("Explicit replacement", vault.List().Count == 1 && vault.Reveal(id) == "replacement");
+    vault.Delete(id); Check("Deletion persists", new Vault(root).List().Count == 0);
+    bool refused = false; try { vault.Save(new(Guid.NewGuid(), "ChatGPT", "", CredentialKind.ServicePassword, "synthetic")); } catch (InvalidOperationException) { refused = true; }
+    Check("ChatGPT passwords rejected", refused);
+    bytes[bytes.Length / 2] ^= 0x7f; File.WriteAllBytes(vault.FilePath, bytes);
+    refused = false; try { vault.List(); } catch (CryptographicException) { refused = true; }
+    Check("Tampered vault fails closed", refused);
+    Check("Decryption error preserves vault", File.ReadAllBytes(vault.FilePath).SequenceEqual(bytes));
+    var logger = new ActivityLog(root); logger.Write(Activity.VaultSaved);
+    Check("Log excludes secret and label", File.ReadAllText(logger.FilePath).Contains("VaultSaved") && !File.ReadAllText(logger.FilePath).Contains(sentinel) && !File.ReadAllText(logger.FilePath).Contains("Synthetic credential"));
+    Check("ChatGPT success parsing", AuthStatus.Parse(new(0, "Logged in using ChatGPT")).State == AuthState.ChatGpt);
+    Check("API auth distinct from ChatGPT", AuthStatus.Parse(new(0, "Logged in using an API key - masked")).State == AuthState.ApiKey);
+    Check("Unauthenticated parsing", AuthStatus.Parse(new(1, "Not logged in\n")).State == AuthState.Unauthenticated);
+    Check("Bad config is an error", AuthStatus.Parse(new(1, "bad config")).State == AuthState.Error);
+    Check("Unknown response fails closed", AuthStatus.Parse(new(0, "unknown")).State == AuthState.Error);
+    Check("Timeout remains error", AuthStatus.Parse(new(-1, "", true)).State == AuthState.Error);
+    Check("Nonzero exit cannot claim success", AuthStatus.Parse(new(1, "Logged in using ChatGPT")).State == AuthState.Error);
+    Check("PowerShell quoting", Processes.QuotePs("C:\\O'Brien\\$(bad);x") == "'C:\\O''Brien\\$(bad);x'");
+    Check("Numeric version ordering", Discovery.ParseVersion("codex-cli 0.169.0") > Discovery.ParseVersion("0.99.0"));
+    var shells = await Discovery.PowerShell(); var shell = shells.FirstOrDefault(x => x.Eligible);
+    Check("PowerShell 7.7+ executes", shell is not null);
+    var settings = new Settings { PowerShellPath = shell!.Path, WorkingDirectory = root };
+    var codexes = await Discovery.Codex(settings); var codex = codexes.FirstOrDefault(x => x.Eligible);
+    Check("Codex version verified", codex is not null); settings.CodexPath = codex!.Path;
+    var liveAuth = AuthStatus.Parse(await Processes.Run(Processes.Codex(settings, false, "login", "status")));
+    Check("Live auth status recognized", liveAuth.State != AuthState.Error); Console.WriteLine("INFO Existing authentication: " + liveAuth.State);
+    var isolated = Path.Combine(root, "codex-empty"); Directory.CreateDirectory(isolated); settings.CodexHome = isolated;
+    Check("Empty home is unauthenticated", AuthStatus.Parse(await Processes.Run(Processes.Codex(settings, false, "login", "status"))).State == AuthState.Unauthenticated);
+    var normal = Processes.Terminal(settings, false); var full = Processes.Terminal(settings, true);
+    Check("Visible terminal preserves I/O", !normal.CreateNoWindow && !normal.RedirectStandardInput && !normal.RedirectStandardOutput);
+    Check("Normal sandbox explicit", normal.ArgumentList.Last().Contains("'workspace-write'"));
+    Check("Full access preserves approvals", full.ArgumentList.Last().Contains("'danger-full-access'") && full.ArgumentList.Last().Contains("'on-request'") && !full.ArgumentList.Last().Contains("bypass"));
+    Check("No silent elevation", !normal.UseShellExecute && normal.Verb != "runas");
+    Check("Ambient API credentials excluded", !normal.Environment.ContainsKey("OPENAI_API_KEY") && !normal.Environment.ContainsKey("CODEX_ACCESS_TOKEN"));
+    var timeoutResult = await Processes.Run(Processes.StartInfo(shell.Path, "-NoProfile", "-Command", "Start-Sleep 20"), 1);
+    Check("Hung process bounded", timeoutResult.TimedOut);
+    var browsers = Discovery.Browsers(); Check("Chromium discovered", browsers.Count > 0);
+    if (browsers.Count > 0)
+    {
+        settings.BrowserPath = browsers[0]; settings.UngoogledConfirmed = true;
+        var browser = Browser.DeviceBrowser(settings, root);
+        Check("Selected browser executable", browser.FileName == browsers[0]);
+        Check("Isolated browser profile", browser.ArgumentList.Contains("--user-data-dir=" + Path.Combine(root, "browser-profile")));
+        Check("Official device URL", browser.ArgumentList.Last() == "https://auth.openai.com/codex/device");
+        settings.UngoogledConfirmed = false; refused = false;
+        try { Browser.DeviceBrowser(settings, root); } catch (InvalidOperationException) { refused = true; }
+        Check("Unconfirmed browser blocked", refused);
+    }
+    Check("Wrong executable rejected", !Browser.IsChromium(shell.Path));
+    Check("Missing browser rejected", !Browser.IsChromium(Path.Combine(root, "chrome.exe")));
+    Check("Standard login default guard", !Browser.CanStandardLogin(settings));
+    var github = await Github.Check(); Check("Git and gh execute", github.GitVersion != "Missing" && github.GhVersion != "Missing");
+    Check("GitHub existing session recognized", github.Authenticated && github.Account.Length > 0);
+    // Synthetic pipe receiver: never submits a real credential or changes official authentication.
+    var fixture = Path.Combine(root, "fixture.ps1");
+    File.WriteAllText(fixture, "param([Parameter(ValueFromRemainingArguments=$true)][string[]]$Rest)\n$value=[Console]::In.ReadLine(); if($value -eq 'COG_SYNTHETIC_STDIN_TEST'){Start-Sleep -Milliseconds 500;exit 0};exit 1");
+    settings.CodexPath = fixture;
+    using var coordinator = new LoginCoordinator();
+    var first = coordinator.UseApiKey(settings, () => "COG_SYNTHETIC_STDIN_TEST");
+    bool duplicateBlocked = false; try { await coordinator.UseApiKey(settings, () => "SHOULD_NOT_RUN"); } catch (InvalidOperationException) { duplicateBlocked = true; }
+    Check("Only one login attempt", duplicateBlocked);
+    Check("API key uses standard input", await first == 0);
+    Check("Login gate released", !coordinator.IsActive);
+}
+catch (Exception ex) { Check("Unexpected " + ex.GetType().Name, false); }
+var report = new { dateUtc = DateTimeOffset.UtcNow, failures, results };
+var output = args.FirstOrDefault() ?? Path.Combine(root, "results.json"); Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
+File.WriteAllText(output, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+Console.WriteLine($"{results.Count} checks; {failures} failures.");
+if (Path.GetFullPath(root).StartsWith(Path.GetFullPath(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase) && Path.GetFileName(root).StartsWith("COG-tests-")) Directory.Delete(root, true);
+return failures == 0 ? 0 : 1;

@@ -1,0 +1,45 @@
+{
+    "dateUtc":  "2026-11-17T08:11:07.8319669Z",
+    "checks":  [
+                   {
+                       "name":  "GUI creates a visible top-level window",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Home reports verified existing ChatGPT login",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Navigation tab exists: Credential vault",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Navigation tab exists: Browser \u0026 settings",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Navigation tab exists: Diagnostics",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Navigation tab exists: Activity",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Navigation tab exists: Home",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "GUI starts real Codex through PowerShell 7.7",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Terminal uses normal sandbox and approvals",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "GUI remains responsive",
+                       "passed":  true
+                   }
+               ]
+}

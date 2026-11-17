@@ -1,0 +1,12 @@
+**/bin/
+**/obj/
+artifacts/
+.vs/
+*.user
+*.pfx
+*.dpapi
+auth.json
+.env*
+browser-profile/
+settings.json
+*.log

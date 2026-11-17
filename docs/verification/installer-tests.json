@@ -1,0 +1,54 @@
+{
+    "dateUtc":  "2026-11-17T08:11:28.6124703Z",
+    "setupSha256":  "177181AC0A23EF51848D86B7BA022DAF3161CDC87EBFCCE5F1DDA05DB040044C",
+    "checks":  [
+                   {
+                       "name":  "Installer exits successfully",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Installed executable exists",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Desktop shortcut exists",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Start menu shortcut exists",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Installed GUI and terminal smoke pass",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Uninstaller exits successfully",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Application removed",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Desktop shortcut removed",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Start menu shortcut removed",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "User-owned authentication/configuration unchanged",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "User-owned authentication/configuration unchanged",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "COG local data retained",
+                       "passed":  true
+                   }
+               ]
+}
