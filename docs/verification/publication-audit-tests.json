@@ -1,0 +1,21 @@
+{
+  "dateUtc": "2026-11-17T08:19:53.2890629Z",
+  "checks": [
+    {
+      "name": "Clean staged source accepted",
+      "passed": true
+    },
+    {
+      "name": "Staged blob audited independently of worktree",
+      "passed": true
+    },
+    {
+      "name": "Historical blobs are audited",
+      "passed": true
+    },
+    {
+      "name": "Private credential filenames rejected",
+      "passed": true
+    }
+  ]
+}

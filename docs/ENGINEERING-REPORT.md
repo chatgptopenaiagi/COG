@@ -22,7 +22,7 @@ The local Git repository contains source, tests, architecture/security documenta
 
 ## Verification
 
-The core executable suite passes 43 checks. GUI automation verifies the visible window, navigation, existing ChatGPT status, responsive UI, and actual Codex child process launched through PowerShell 7.7. Browser smoke verifies an isolated Chromium window. Installer tests verify both shortcuts, installed GUI/terminal operation, uninstall success, removed binaries/shortcuts, and retained authentication/configuration.
+The core executable suite passes 48 checks, including an inherited-output-pipe timeout regression and active-account GitHub status cases. Four additional publication-audit tests verify immutable staged content, historical content, and prohibited filenames. GUI automation verifies the visible window, navigation, existing ChatGPT status, responsive UI, and actual Codex child process launched through PowerShell 7.7. Browser smoke verifies an isolated Chromium window. Installer tests verify both shortcuts, installed GUI/terminal operation, uninstall success, removed binaries/shortcuts, and retained authentication/configuration.
 
 See [TEST-RESULTS.md](TEST-RESULTS.md) and its JSON evidence for the precise boundaries. A local authentication status check is not a live server authorization test. Synthetic credentials exercised encryption and stdin mechanics without submitting real keys. Full browser sign-in, live API-key replacement, and cross-account DPAPI tests are not claimed as completed.
 
@@ -36,7 +36,7 @@ See [TEST-RESULTS.md](TEST-RESULTS.md) and its JSON evidence for the precise bou
 - Test evidence: `docs\verification` and local `artifacts` reports.
 - Publication tooling: `scripts\audit-publication.ps1` and `scripts\publish.ps1`.
 
-Final installer SHA-256: `177181ac0a23ef51848d86b7ba022daf3161cdc87ebfcce5f1dda05db040044c`. Its installation-test report records the same hash. The publication audit passed for all 36 staged source/documentation/evidence files. No credential patterns or prohibited private-state paths were found.
+The current installer SHA-256 is recorded in `docs/verification/SHA256SUMS.txt` and bound to the installation-test report. Publication audit results cover staged source/documentation/evidence and committed history, with no credential patterns or prohibited private-state paths found.
 
 ## Remaining acceptance
 

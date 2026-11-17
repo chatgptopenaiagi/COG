@@ -2,6 +2,20 @@ using Cog;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Diagnostics;
+using Activity = Cog.Activity;
+
+if (args.FirstOrDefault() == "--hold-pipe") { await Task.Delay(10000); return 0; }
+if (args.FirstOrDefault() == "--spawn-pipe-holder")
+{
+    var childInfo = Processes.StartInfo(Environment.ProcessPath!, "--hold-pipe");
+    // Redirecting stderr makes Windows explicitly inherit the parent's stdout handle.
+    childInfo.RedirectStandardError = true;
+    using var child = Process.Start(childInfo)!;
+    File.WriteAllText(args[1], child.Id.ToString());
+    Console.WriteLine("Fixture parent exiting while child owns stdout.");
+    return 0;
+}
 
 var results = new List<object>(); int failures = 0;
 void Check(string name, bool passed) { results.Add(new { name, passed }); Console.WriteLine($"{(passed ? "PASS" : "FAIL")} {name}"); if (!passed) failures++; }
@@ -53,6 +67,10 @@ try
     Check("Ambient API credentials excluded", !normal.Environment.ContainsKey("OPENAI_API_KEY") && !normal.Environment.ContainsKey("CODEX_ACCESS_TOKEN"));
     var timeoutResult = await Processes.Run(Processes.StartInfo(shell.Path, "-NoProfile", "-Command", "Start-Sleep 20"), 1);
     Check("Hung process bounded", timeoutResult.TimedOut);
+    var holderFile = Path.Combine(root, "holder.pid"); var watch = Stopwatch.StartNew();
+    var inheritedPipe = await Processes.Run(Processes.StartInfo(Environment.ProcessPath!, "--spawn-pipe-holder", holderFile), 1);
+    Check("Inherited pipe cannot outlive command deadline", inheritedPipe.TimedOut && watch.Elapsed < TimeSpan.FromSeconds(5));
+    if (File.Exists(holderFile)) { try { using var holder = Process.GetProcessById(int.Parse(File.ReadAllText(holderFile))); holder.Kill(true); } catch (ArgumentException) { } }
     var browsers = Discovery.Browsers(); Check("Chromium discovered", browsers.Count > 0);
     if (browsers.Count > 0)
     {
@@ -70,6 +88,10 @@ try
     Check("Standard login default guard", !Browser.CanStandardLogin(settings));
     var github = await Github.Check(); Check("Git and gh execute", github.GitVersion != "Missing" && github.GhVersion != "Missing");
     Check("GitHub existing session recognized", github.Authenticated && github.Account.Length > 0);
+    Check("GitHub selects the active account", Github.ParseAuth(new(0, "[{\"active\":false,\"login\":\"old-account\",\"state\":\"success\"},{\"active\":true,\"login\":\"current-account\",\"state\":\"success\"}]")).Account == "current-account");
+    Check("GitHub JSON exit zero is not authentication", !Github.ParseAuth(new(0, "[{\"active\":true,\"login\":\"expired-account\",\"state\":\"failed\"}]")).Authenticated);
+    Check("GitHub rejects missing active account", !Github.ParseAuth(new(0, "[{\"active\":false,\"login\":\"inactive-account\",\"state\":\"success\"}]")).Authenticated);
+    Check("GitHub rejects unknown status format", !Github.ParseAuth(new(0, "malformed")).Authenticated);
     // Synthetic pipe receiver: never submits a real credential or changes official authentication.
     var fixture = Path.Combine(root, "fixture.ps1");
     File.WriteAllText(fixture, "param([Parameter(ValueFromRemainingArguments=$true)][string[]]$Rest)\n$value=[Console]::In.ReadLine(); if($value -eq 'COG_SYNTHETIC_STDIN_TEST'){Start-Sleep -Milliseconds 500;exit 0};exit 1");

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Text.Json;
 
 namespace Cog;
 
@@ -55,9 +56,12 @@ public sealed class LoginCoordinator : IDisposable
             info.RedirectStandardInput = true; info.RedirectStandardOutput = true; info.RedirectStandardError = true;
             timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             current = Process.Start(info)!;
-            var stdout = current.StandardOutput.BaseStream.CopyToAsync(Stream.Null); var stderr = current.StandardError.BaseStream.CopyToAsync(Stream.Null);
+            var stdout = current.StandardOutput.BaseStream.CopyToAsync(Stream.Null, timeout.Token); var stderr = current.StandardError.BaseStream.CopyToAsync(Stream.Null, timeout.Token);
             await current.StandardInput.WriteLineAsync(readKey().AsMemory(), timeout.Token); current.StandardInput.Close();
-            await current.WaitForExitAsync(timeout.Token); await Task.WhenAll(stdout, stderr); return current.ExitCode;
+            var completion = Task.WhenAll(stdout, stderr, current.WaitForExitAsync(timeout.Token));
+            try { await completion.WaitAsync(timeout.Token); }
+            catch (OperationCanceledException) { _ = completion.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted); throw; }
+            return current.ExitCode;
         }
         finally { Cancel(); current?.Dispose(); current = null; timeout?.Dispose(); timeout = null; Interlocked.Exchange(ref active, 0); }
     }
@@ -83,13 +87,27 @@ public sealed class LoginCoordinator : IDisposable
 public sealed record GithubStatus(string GitVersion, string GhVersion, string Account, bool Authenticated);
 public static class Github
 {
+    public static (string Account, bool Authenticated) ParseAuth(CommandResult result)
+    {
+        if (result.ExitCode != 0 || result.TimedOut) return ("Login required / unavailable", false);
+        try
+        {
+            using var document = JsonDocument.Parse(result.Output);
+            var active = document.RootElement.EnumerateArray().Where(a => a.GetProperty("active").GetBoolean()).ToArray();
+            if (active.Length != 1) return ("Login required / unavailable", false);
+            var login = active[0].GetProperty("login").GetString() ?? "";
+            var success = active[0].GetProperty("state").GetString() == "success" && Regex.IsMatch(login, @"\A[a-zA-Z0-9-]+\z");
+            return (success ? login : "Login required / unavailable", success);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException) { return ("Login required / unavailable", false); }
+    }
     public static async Task<GithubStatus> Check()
     {
         var gitPath = Discovery.OnPath("git.exe").FirstOrDefault(); var ghPath = Discovery.OnPath("gh.exe").FirstOrDefault();
         var git = gitPath is null ? new CommandResult(-1, "") : await Processes.Run(Processes.StartInfo(gitPath, "--version"));
         var gh = ghPath is null ? new CommandResult(-1, "") : await Processes.Run(Processes.StartInfo(ghPath, "--version"));
-        var auth = ghPath is null ? new CommandResult(-1, "") : await Processes.Run(Processes.StartInfo(ghPath, "auth", "status", "--hostname", "github.com"));
-        var match = Regex.Match(auth.Output, @"Logged in to github\.com account ([a-zA-Z0-9-]+)");
-        return new(git.ExitCode == 0 ? Discovery.ParseVersion(git.Output).ToString() : "Missing", gh.ExitCode == 0 ? Discovery.ParseVersion(gh.Output).ToString() : "Missing", auth.ExitCode == 0 && match.Success ? match.Groups[1].Value : "Login required / unavailable", auth.ExitCode == 0 && match.Success);
+        var auth = ghPath is null ? new CommandResult(-1, "") : await Processes.Run(Processes.StartInfo(ghPath, "auth", "status", "--hostname", "github.com", "--json", "hosts", "--jq", "[.hosts[\"github.com\"][] | {active, login, state}]"));
+        var parsed = ParseAuth(auth);
+        return new(git.ExitCode == 0 ? Discovery.ParseVersion(git.Output).ToString() : "Missing", gh.ExitCode == 0 ? Discovery.ParseVersion(gh.Output).ToString() : "Missing", parsed.Account, parsed.Authenticated);
     }
 }

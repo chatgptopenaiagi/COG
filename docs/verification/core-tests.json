@@ -1,5 +1,5 @@
 {
-  "dateUtc": "2026-11-17T08:09:43.6283968+00:00",
+  "dateUtc": "2026-11-17T08:18:28.9596448+00:00",
   "failures": 0,
   "results": [
     {
@@ -123,6 +123,10 @@
       "passed": true
     },
     {
+      "name": "Inherited pipe cannot outlive command deadline",
+      "passed": true
+    },
+    {
       "name": "Chromium discovered",
       "passed": true
     },
@@ -160,6 +164,22 @@
     },
     {
       "name": "GitHub existing session recognized",
+      "passed": true
+    },
+    {
+      "name": "GitHub selects the active account",
+      "passed": true
+    },
+    {
+      "name": "GitHub JSON exit zero is not authentication",
+      "passed": true
+    },
+    {
+      "name": "GitHub rejects missing active account",
+      "passed": true
+    },
+    {
+      "name": "GitHub rejects unknown status format",
       "passed": true
     },
     {

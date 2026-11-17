@@ -21,17 +21,25 @@ public static class Processes
         try
         {
             process.Start();
-            var stdout = ReadBounded(process.StandardOutput); var stderr = ReadBounded(process.StandardError);
-            try { await process.WaitForExitAsync(timeout.Token); }
-            catch (OperationCanceledException) { try { process.Kill(true); } catch (InvalidOperationException) { } await process.WaitForExitAsync(CancellationToken.None); return new(-1, "", true); }
+            var stdout = ReadBounded(process.StandardOutput, timeout.Token); var stderr = ReadBounded(process.StandardError, timeout.Token);
+            var completion = Task.WhenAll(stdout, stderr, process.WaitForExitAsync(timeout.Token));
+            try { await completion.WaitAsync(timeout.Token); }
+            catch (OperationCanceledException)
+            {
+                try { if (!process.HasExited) process.Kill(true); } catch (InvalidOperationException) { }
+                // A detached child may retain a pipe even after its parent exits. The deadline
+                // covers stream completion too; never wait indefinitely for inherited handles.
+                _ = completion.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                return new(-1, "", true);
+            }
             return new(process.ExitCode, (await stdout) + "\n" + (await stderr));
         }
         catch (System.ComponentModel.Win32Exception) { return new(-1, ""); }
     }
-    private static async Task<string> ReadBounded(StreamReader stream)
+    private static async Task<string> ReadBounded(StreamReader stream, CancellationToken token)
     {
         var text = new StringBuilder(); var buffer = new char[2048]; int count;
-        while ((count = await stream.ReadAsync(buffer)) > 0) if (text.Length < 65536) text.Append(buffer, 0, Math.Min(count, 65536 - text.Length));
+        while ((count = await stream.ReadAsync(buffer.AsMemory(), token)) > 0) if (text.Length < 65536) text.Append(buffer, 0, Math.Min(count, 65536 - text.Length));
         return text.ToString();
     }
     public static ProcessStartInfo Codex(Settings settings, bool terminal, params string[] arguments)

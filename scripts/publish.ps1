@@ -9,7 +9,7 @@ $expected=(Get-Content artifacts/release/SHA256SUMS.txt).Split(' ')[0]
 if((Get-FileHash artifacts/release/COG-Setup.exe).Hash -ne $expected){throw 'Installer hash does not match.'}
 $report=Get-Content artifacts/core-tests.json -Raw|ConvertFrom-Json
 if($report.failures -ne 0){throw 'Core tests failed.'}
-foreach($name in @('gui-tests.json','installed-gui-tests.json','installer-tests.json')){
+foreach($name in @('gui-tests.json','installed-gui-tests.json','installer-tests.json','publication-audit-tests.json')){
     $report=Get-Content (Join-Path artifacts $name) -Raw|ConvertFrom-Json
     if(!$report.checks -or @($report.checks|Where-Object{!$_.passed}).Count){throw "Failed or missing report: $name"}
 }

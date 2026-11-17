@@ -10,7 +10,7 @@ The window has Home, Credential vault, Browser & settings, Diagnostics, and Acti
 
 Every Codex operation starts through an absolute PowerShell path with `-NoProfile`. PowerShell version is checked during discovery and before an interactive launch. Codex candidates must successfully report a `codex-cli` version. The selected home is supplied only to the child process through `CODEX_HOME`. Ambient OpenAI/Codex API-key and access-token environment variables are removed from children to prevent an unrelated environment credential from overriding the selected home.
 
-PowerShell arguments are constructed using single-quoted literals with embedded quotes escaped. COG never builds commands from secret values. Background commands have bounded output and a 15-second timeout with process-tree termination. Interactive terminals preserve standard input/output and have no redirected streams. COG never invokes `codex app` or an application-store launch command.
+PowerShell arguments are constructed using single-quoted literals with embedded quotes escaped. COG never builds commands from secret values. Background commands have bounded output and a 15-second deadline covering both process exit and output-stream completion. A descendant that retains an inherited output pipe cannot keep a check waiting beyond its deadline. A live parent process tree is terminated on timeout. Interactive terminals preserve standard input/output and have no redirected streams. COG never invokes `codex app` or an application-store launch command.
 
 Discovery checks PATH, Program Files PowerShell installations, common npm native Codex package locations, Scoop, local bin, Chromium installation directories and uninstall registry entries. It lists candidate versions/paths and prefers the highest verified version, favoring the native executable over shims at the same version. A valid explicit selection takes precedence. Portable/custom locations require manual configuration; scanning every drive is deliberately not claimed.
 
@@ -21,6 +21,8 @@ The official CLI owns OAuth, its localhost callback, code exchanges, credential 
 The standard flow checks Windows' documented `AssocQueryString` HTTPS association. It fails closed unless the executable equals the selected Chromium. Device flow uses `--device-auth` and a separate browser profile. The inspected Codex implementation sets browser auto-opening off for that flow, including its fallback. COG does not rely on the Windows-unsupported `BROWSER` variable.
 
 A per-user global named mutex prevents concurrent COG instances across Windows sessions. An atomic login gate covers both browser and API-key logins. External CLI processes started outside COG remain outside its control.
+
+GitHub CLI authentication is read as JSON filtered to nonsecret account fields. COG selects the active account and requires its explicit `success` state; `gh auth status --json` can exit zero even when authentication fails, so the exit code alone is insufficient.
 
 ## Persistence
 

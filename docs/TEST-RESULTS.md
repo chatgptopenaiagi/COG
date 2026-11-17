@@ -6,7 +6,7 @@ Interactive login acceptance: PENDING
 
 ## Automated results
 
-The final Release build completed with zero warnings and zero errors. The executable core suite passed 43 of 43 checks. Machine-readable, nonsecret evidence is in [verification](verification/).
+The final Release build completed with zero warnings and zero errors. The executable core suite passed 48 of 48 checks. Four publication-audit regression checks also passed. Machine-readable, nonsecret evidence is in [verification](verification/).
 
 | Requested verification | Actual result |
 |---|---|
@@ -21,12 +21,14 @@ The final Release build completed with zero warnings and zero errors. The execut
 | No plaintext credentials in Git | PASS after staged-source publication audit; no user credentials were used in test fixtures |
 | No ChatGPT Desktop integration | PASS source review: no integration, private-file read, install, or desktop launch code; test process tree uses PowerShell and Codex CLI |
 | Real Codex terminal | PASS: GUI launches real codex.exe via pwsh.exe 7.7, with workspace-write and on-request approvals |
-| GitHub CLI integration | PASS: installed Git/gh versions and existing authenticated account recognized |
+| GitHub CLI integration | PASS: installed Git/gh versions and existing authenticated account recognized; inactive/failed/malformed account fixtures rejected |
 | Installer build | PASS: self-contained Windows x64 COG-Setup.exe |
 | Installed app launches | PASS: repeated GUI and real terminal test from installed directory |
 | Uninstallation preserves credentials | PASS: executable and shortcuts removed; pre-existing Codex auth/configuration hashes unchanged, local COG data retained |
 
 Full-access command construction and explicit UI confirmation are verified; no full-access model task was executed. Synthetic API-key transport is tested against a local receiver, not against a paid API or live account. DPAPI cross-user rejection follows the current-user Windows API contract; a second Windows account was not created for testing.
+
+An inherited-output-pipe regression reproduced a command deadline overrun in the first candidate and passed after the fix. Publication-audit tests prove that clean working files cannot conceal staged synthetic credentials, removed historical synthetic values are still detected, and private credential filenames are rejected. The synthetic fixture repository is never published.
 
 ## Release gate
 

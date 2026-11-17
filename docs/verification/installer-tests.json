@@ -1,6 +1,6 @@
 {
-    "dateUtc":  "2026-11-17T08:11:28.6124703Z",
-    "setupSha256":  "177181AC0A23EF51848D86B7BA022DAF3161CDC87EBFCCE5F1DDA05DB040044C",
+    "dateUtc":  "2026-11-17T08:22:25.5135333Z",
+    "setupSha256":  "CFAE3DEF55C2547F70B693BE01C9194DC4121405F25F903511E0BEA57A273297",
     "checks":  [
                    {
                        "name":  "Installer exits successfully",
