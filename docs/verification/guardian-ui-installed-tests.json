@@ -1,0 +1,266 @@
+{
+  "dateUtc": "2026-11-17T12:23:28.6444723+00:00",
+  "failures": 0,
+  "checks": [
+    {
+      "name": "GUI tests execute the installed COG assemblies",
+      "passed": true
+    },
+    {
+      "name": "Native authorization button launches actual configured Chromium",
+      "passed": true
+    },
+    {
+      "name": "Native dialog shows clean nine-character code: success",
+      "passed": true
+    },
+    {
+      "name": "Dialog exposes authorization control: success",
+      "passed": true
+    },
+    {
+      "name": "Copy Code copies exact displayed value: success",
+      "passed": true
+    },
+    {
+      "name": "PowerShell terminal shows sanitized code from native COG executable",
+      "passed": true
+    },
+    {
+      "name": "Clipboard timer clears code while login remains pending",
+      "passed": true
+    },
+    {
+      "name": "Native dialog completion state: success",
+      "passed": true
+    },
+    {
+      "name": "Completed dialog clears code and disables copying: success",
+      "passed": true
+    },
+    {
+      "name": "Finished attempt clears owned clipboard: success",
+      "passed": true
+    },
+    {
+      "name": "Native dialog shows clean nine-character code: cancel",
+      "passed": true
+    },
+    {
+      "name": "Dialog exposes authorization control: cancel",
+      "passed": true
+    },
+    {
+      "name": "Copy Code copies exact displayed value: cancel",
+      "passed": true
+    },
+    {
+      "name": "Native dialog completion state: cancel",
+      "passed": true
+    },
+    {
+      "name": "Completed dialog clears code and disables copying: cancel",
+      "passed": true
+    },
+    {
+      "name": "Cancellation preserves newer user clipboard contents",
+      "passed": true
+    },
+    {
+      "name": "Native dialog shows clean nine-character code: expire",
+      "passed": true
+    },
+    {
+      "name": "Dialog exposes authorization control: expire",
+      "passed": true
+    },
+    {
+      "name": "Copy Code copies exact displayed value: expire",
+      "passed": true
+    },
+    {
+      "name": "Native dialog completion state: expire",
+      "passed": true
+    },
+    {
+      "name": "Completed dialog clears code and disables copying: expire",
+      "passed": true
+    },
+    {
+      "name": "Finished attempt clears owned clipboard: expire",
+      "passed": true
+    },
+    {
+      "name": "Native dialog shows clean nine-character code: fail",
+      "passed": true
+    },
+    {
+      "name": "Dialog exposes authorization control: fail",
+      "passed": true
+    },
+    {
+      "name": "Copy Code copies exact displayed value: fail",
+      "passed": true
+    },
+    {
+      "name": "Native dialog completion state: fail",
+      "passed": true
+    },
+    {
+      "name": "Completed dialog clears code and disables copying: fail",
+      "passed": true
+    },
+    {
+      "name": "Finished attempt clears owned clipboard: fail",
+      "passed": true
+    },
+    {
+      "name": "Native dialog shows clean nine-character code: retry",
+      "passed": true
+    },
+    {
+      "name": "Dialog exposes authorization control: retry",
+      "passed": true
+    },
+    {
+      "name": "Copy Code copies exact displayed value: retry",
+      "passed": true
+    },
+    {
+      "name": "Native dialog completion state: retry",
+      "passed": true
+    },
+    {
+      "name": "Completed dialog clears code and disables copying: retry",
+      "passed": true
+    },
+    {
+      "name": "Finished attempt clears owned clipboard: retry",
+      "passed": true
+    },
+    {
+      "name": "Native dialog completion state: already",
+      "passed": true
+    },
+    {
+      "name": "Completed dialog clears code and disables copying: already",
+      "passed": true
+    },
+    {
+      "name": "Finished attempt clears owned clipboard: already",
+      "passed": true
+    },
+    {
+      "name": "Temporary code absent from activity.log",
+      "passed": true
+    },
+    {
+      "name": "Temporary code absent from settings.json",
+      "passed": true
+    },
+    {
+      "name": "Beginner screen shows six understandable statuses",
+      "passed": true
+    },
+    {
+      "name": "Nine navigation destinations available",
+      "passed": true
+    },
+    {
+      "name": "Beginner hides expert terminal options",
+      "passed": true
+    },
+    {
+      "name": "Expert mode exposes paths and terminal controls",
+      "passed": true
+    },
+    {
+      "name": "Expert mode does not enable full access",
+      "passed": true
+    },
+    {
+      "name": "Mode switches clear full-access selection and preserve project",
+      "passed": true
+    },
+    {
+      "name": "Expert preview shows same home and normal sandbox",
+      "passed": true
+    },
+    {
+      "name": "Dark theme updates application resources",
+      "passed": true
+    },
+    {
+      "name": "Light theme restores application resources",
+      "passed": true
+    },
+    {
+      "name": "Guardian lists diagnoses and recovery suggestions",
+      "passed": true
+    },
+    {
+      "name": "Beginner sees workspace permission discrepancy",
+      "passed": true
+    },
+    {
+      "name": "Recovery preview includes diagnosis and exact executable",
+      "passed": true
+    },
+    {
+      "name": "Declined GUI repair preserves settings",
+      "passed": true
+    },
+    {
+      "name": "Authorized GUI recovery verifies result and creates backup",
+      "passed": true
+    },
+    {
+      "name": "Workspace recovery preview keeps restriction and discloses fixture writes",
+      "passed": true
+    },
+    {
+      "name": "GUI workspace recovery verifies exact probe and updates effective context",
+      "passed": true
+    },
+    {
+      "name": "Native Guardian explains changed configuration without claiming corruption",
+      "passed": true
+    },
+    {
+      "name": "Native configuration diagnostic preserves healthy file",
+      "passed": true
+    },
+    {
+      "name": "GUI diagnostic export is structured and sanitized",
+      "passed": true
+    },
+    {
+      "name": "Diagnostics have timestamp category outcome",
+      "passed": true
+    },
+    {
+      "name": "Monitoring remains opt-in",
+      "passed": true
+    },
+    {
+      "name": "GUI supports minimum-size responsive layout",
+      "passed": true
+    },
+    {
+      "name": "Keyboard and accessibility names exist",
+      "passed": true
+    },
+    {
+      "name": "Simulated onboarding exposes login, folder, terminal and task instructions",
+      "passed": true
+    },
+    {
+      "name": "Clean GUI exit removes startup marker",
+      "passed": true
+    },
+    {
+      "name": "GUI tests never create authentication files",
+      "passed": true
+    }
+  ]
+}

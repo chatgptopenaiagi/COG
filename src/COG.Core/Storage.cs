@@ -9,7 +9,13 @@ namespace Cog;
 
 public static class LocalData
 {
-    public static string Root => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "COG");
+    private static string? profile;
+    public static string Root => profile ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "COG");
+    public static void SelectProfile(string path)
+    {
+        if (!Path.IsPathFullyQualified(path)) throw new InvalidOperationException("An absolute application profile is required.");
+        profile = Path.GetFullPath(path);
+    }
     public static void SecureDirectory(string path)
     {
         Directory.CreateDirectory(path);
@@ -36,17 +42,29 @@ public sealed class Settings
     public string CodexHome { get; set; } = Environment.GetEnvironmentVariable("CODEX_HOME") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex");
     public string WorkingDirectory { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     public int PollSeconds { get; set; } = 120;
+    public bool MonitorEnabled { get; set; }
+    public bool ExpertMode { get; set; }
+    public bool DarkTheme { get; set; }
+    public bool NoAlternateScreen { get; set; }
+    public bool UseMxcSandbox { get; set; }
+    public string Model { get; set; } = "";
+    public string CodexProfile { get; set; } = "";
+    public Settings Snapshot() => JsonSerializer.Deserialize<Settings>(JsonSerializer.Serialize(this))!;
     public static Settings Load()
     {
-        var file = Path.Combine(LocalData.Root, "settings.json");
-        return File.Exists(file) ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(file)) ?? new() : new();
+        return new SettingsStore(LocalData.Root).Load();
     }
     public void Save()
     {
+        new SettingsStore(LocalData.Root).Save(this);
+    }
+    public void Validate()
+    {
         if (PollSeconds is < 30 or > 3600) throw new InvalidOperationException("Status interval must be 30–3600 seconds.");
         if (!Directory.Exists(WorkingDirectory) || !Path.IsPathFullyQualified(CodexHome)) throw new InvalidOperationException("Select an existing working directory and an absolute Codex home.");
-        LocalData.SecureDirectory(LocalData.Root);
-        LocalData.AtomicWrite(Path.Combine(LocalData.Root, "settings.json"), JsonSerializer.SerializeToUtf8Bytes(this, new JsonSerializerOptions { WriteIndented = true }));
+        foreach (var value in new[] { Model, CodexProfile })
+            if (value.Length > 80 || (value.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(value, @"\A[a-zA-Z0-9][a-zA-Z0-9._:-]*\z")))
+                throw new InvalidOperationException("Model and profile must be short identifiers, without spaces or shell expressions.");
     }
 }
 
@@ -92,7 +110,7 @@ public static class Dpapi
         }
     }
 }
-public enum CredentialKind { OpenAiApiKey, ThirdPartyApiKey, ServicePassword }
+public enum CredentialKind { OpenAiApiKey, ThirdPartyApiKey, ServicePassword, ServiceConfiguration }
 public sealed record Credential(Guid Id, string Label, string Username, CredentialKind Kind, string Secret);
 public sealed record CredentialInfo(Guid Id, string Label, string Username, CredentialKind Kind)
 {
@@ -126,4 +144,23 @@ public sealed class Vault(string root)
         var entries = Read(); entries.RemoveAll(e => e.Id == entry.Id); entries.Add(entry); Write(entries);
     }
     public void Delete(Guid id) { var entries = Read(); entries.RemoveAll(e => e.Id == id); Write(entries); }
+    public void Backup(string destination, bool authorized)
+    {
+        if (!authorized) throw new InvalidOperationException("Explicit backup approval is required.");
+        _ = Read();
+        if (Path.GetFullPath(destination).Equals(Path.GetFullPath(FilePath), StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Choose a separate backup file.");
+        using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write);
+        output.Write(File.ReadAllBytes(FilePath));
+    }
+    public void Restore(string source, bool authorized)
+    {
+        if (!authorized) throw new InvalidOperationException("Explicit restore approval is required.");
+        byte[] encrypted = File.ReadAllBytes(source);
+        byte[] plain = Dpapi.Unprotect(encrypted);
+        try { _ = JsonSerializer.Deserialize<List<Credential>>(plain) ?? throw new CryptographicException(); }
+        finally { CryptographicOperations.ZeroMemory(plain); }
+        LocalData.SecureDirectory(root);
+        if (File.Exists(FilePath)) File.Copy(FilePath, FilePath + ".before-restore", true);
+        LocalData.AtomicWrite(FilePath, encrypted);
+    }
 }

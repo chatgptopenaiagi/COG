@@ -1,0 +1,67 @@
+{
+  "dateUtc": "2026-11-17T12:26:08.9173144Z",
+  "baselineCapturedUtc": "2026-11-17T12:13:58.8792006Z",
+  "checks": [
+    {
+      "name": "Browser settings",
+      "passed": false,
+      "files": 3
+    },
+    {
+      "name": "Chromium executable",
+      "passed": true,
+      "files": 1
+    },
+    {
+      "name": "Codex authentication file",
+      "passed": true,
+      "files": 1
+    },
+    {
+      "name": "Codex executable",
+      "passed": true,
+      "files": 1
+    },
+    {
+      "name": "COG settings",
+      "passed": true,
+      "files": 1
+    },
+    {
+      "name": "Credential vault",
+      "passed": true,
+      "files": 1
+    },
+    {
+      "name": "Current Codex configuration",
+      "passed": true,
+      "files": 1
+    },
+    {
+      "name": "PowerShell executable",
+      "passed": true,
+      "files": 1
+    },
+    {
+      "name": "Stable 1.1.0 rollback artifact",
+      "passed": true,
+      "files": 3
+    },
+    {
+      "passed": true,
+      "name": "Original run-wide baseline differs only by investigated Codex config"
+    },
+    {
+      "passed": true,
+      "name": "Stable source history retained"
+    },
+    {
+      "passed": true,
+      "name": "Working installed COG remains 1.0.0"
+    }
+  ],
+  "originalConfigurationByteIdentical": false,
+  "originalConfigurationFinding": "Retained: tooltip display counter 1 to 3; see guardian-config-investigation.json",
+  "browserScope": "Configured executable and known Chromium Local State/Preferences/Secure Preferences hashes, plus isolated test launch arguments. Cookies/passwords were not inspected. No earlier full browser-profile baseline is available.",
+  "stableApplication": "Public and rollback release 1.1.0 preserved. Owner installation is actually 1.0.0 and was not upgraded."
+}

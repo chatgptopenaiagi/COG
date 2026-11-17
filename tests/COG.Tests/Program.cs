@@ -5,6 +5,34 @@ using System.Text.Json;
 using System.Diagnostics;
 using Activity = Cog.Activity;
 
+if (args.FirstOrDefault() == "--probe-github")
+{
+    var ghPath = Discovery.OnPath("gh.exe").First();
+    var result = await Processes.Run(Processes.StartInfo(ghPath, "auth", "status", "--hostname", "github.com", "--json", "hosts", "--jq", "[.hosts[\"github.com\"][] | {active, login, state}]"), 15);
+    var parsed = Github.ParseAuth(result);
+    Console.WriteLine(JsonSerializer.Serialize(new { result.ExitCode, result.TimedOut, parsed.Authenticated, containsActive = result.Output.Contains("active"), networkError = result.Output.Contains("connect", StringComparison.OrdinalIgnoreCase), outputLength = result.Output.Length }));
+    return parsed.Authenticated ? 0 : 1;
+}
+if (args.FirstOrDefault() == "--cross-user-seed")
+{
+    var synthetic = new Vault(Path.Combine(args[1], "private"));
+    synthetic.Save(new(Guid.NewGuid(), "Synthetic cross-account fixture", "fixture", CredentialKind.ServiceConfiguration, "COG_SYNTHETIC_CROSS_USER"));
+    File.WriteAllBytes(Path.Combine(args[1], "shared.dpapi"), Dpapi.Protect("COG_SYNTHETIC_CROSS_USER"u8.ToArray()));
+    File.WriteAllText(Path.Combine(args[1], "owner.sid"), System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value);
+    return 0;
+}
+if (args.FirstOrDefault() == "--cross-user-probe")
+{
+    bool aclDenied = false, decryptDenied = false;
+    try { _ = File.ReadAllBytes(Path.Combine(args[1], "private", "vault.dpapi")); } catch (UnauthorizedAccessException) { aclDenied = true; }
+    byte[] encrypted = File.ReadAllBytes(Path.Combine(args[1], "shared.dpapi"));
+    try { Dpapi.Unprotect(encrypted); } catch (CryptographicException) { decryptDenied = true; }
+    bool differentAccount = File.ReadAllText(Path.Combine(args[1], "owner.sid")) != System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
+    var identity = new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent());
+    bool ordinaryAccount = !identity.IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+    File.WriteAllText(args[2], JsonSerializer.Serialize(new { aclDenied, decryptDenied, differentAccount, ordinaryAccount }));
+    return aclDenied && decryptDenied && differentAccount && ordinaryAccount ? 0 : 1;
+}
 if (args.FirstOrDefault() == "--hold-pipe") { await Task.Delay(10000); return 0; }
 if (args.FirstOrDefault() == "--spawn-pipe-holder")
 {
@@ -103,6 +131,7 @@ try
     Check("API key uses standard input", await first == 0);
     Check("Login gate released", !coordinator.IsActive);
     await DeviceLoginTests.Run(root, shell.Path, Check);
+    await GuardianTests.Run(root, shell.Path, Check);
 }
 catch (Exception ex) { Check("Unexpected " + ex.GetType().Name, false); }
 var report = new { dateUtc = DateTimeOffset.UtcNow, failures, results };

@@ -1,0 +1,15 @@
+# Workspace permission investigation
+
+Codex CLI 0.169.0 on Windows 11 build 29695 was authenticated and returned model responses, but the initial workspace-write task exited 0 without creating the expected file. This was a failed task, not successful acceptance.
+
+The controlled comparison used fresh disposable directories, the same previously authorized isolated CODEX_HOME, explicit `--sandbox workspace-write`, `--cd <workspace>`, `--ephemeral`, and exact file/content assertions. Ordinary Windows writes succeeded. Both direct Codex and COG's quoted PowerShell/process launcher failed the default-backend file check. The supported `debug prompt-input` command, with a workspace-write request, reported a read-only context. No inherited variable named SANDBOX or PERMISSION was present. The isolated config file remained unchanged.
+
+A PowerShell diagnostic harness initially passed an untyped object array as one joined argument. Inspecting the recorded argv exposed that test-harness error; it was corrected with an explicit string-array cast, and both routes were rerun. Native COG's C# argument construction was already typed and individually quoted.
+
+The official MXC sandbox probe created its fixture successfully. With the single per-command `-c windows.sandbox="mxc"` selector, the supported context changed to workspace-write and both direct Codex and COG created the exact expected file. Workspace restrictions remained in place; no unrestricted fallback, elevation, tool reinstall, credential copy or global configuration change was used for this correction. See guardian-permission-default.json and guardian-permission-mxc.json under verification. The earlier failed checks remain recorded as failed.
+
+Established: the failure reproduces outside COG and is associated with the default native-Windows sandbox selection in this environment. Selecting the supported MXC backend resolves it. The CLI's exact internal fallback reason is not exposed by these observations; an inherited hidden policy or a specific internal bug is not asserted. A similarly described upstream issue is corroborating context, not proof of the precise internal cause.
+
+Guardian now reports the effective permission discrepancy independently of authentication. An explicit Recovery recipe verifies ordinary Windows access and an exact Codex sandbox fixture, checks the effective context, then saves only the COG preference to add the MXC selector to its child commands. Unsupported devices or missing/incorrect output fail verification without saving the preference. Users retain normal workspace-write and on-request approvals. Restoring COG settings rolls back the preference.
+
+Sources: [official Windows sandbox documentation](https://learn.chatgpt.com/docs/windows/windows-sandbox), [official permissions documentation](https://learn.chatgpt.com/docs/permissions), [upstream reproduction #34958](https://github.com/openai/codex/issues/34958). The upstream issue was closed by its reporter; its closure alone does not establish a fix for this installation.

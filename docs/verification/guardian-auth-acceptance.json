@@ -1,0 +1,31 @@
+{
+  "dateUtc": "2026-11-17T12:25:10.4103880Z",
+  "version": "2.0.0",
+  "humanBrowserAuthorization": {
+    "status": "USER-CONFIRMED",
+    "scope": "Prior v1.1.0 native device authorization; retained acceptance home. No fresh v2 human authorization is claimed."
+  },
+  "nativeAuthentication": {
+    "status": "AUTOMATED-VERIFIED",
+    "sameHomeVerified": true,
+    "credentialStore": "file",
+    "cliState": "ChatGpt",
+    "statusExitCode": 0,
+    "nativeDialogVerified": true,
+    "state": "AlreadyAuthenticated"
+  },
+  "onboarding": {
+    "independentBeginnerTest": false,
+    "simulatedJourney": true,
+    "liveModelTaskObserved": true,
+    "modelExitCode": 0
+  },
+  "preservation": {
+    "existingCredentialsSettingsVaultInstallationUnchanged": true,
+    "originalHomeStillAuthenticated": true,
+    "credentialsCopied": false,
+    "credentialsMoved": false,
+    "logoutPerformed": false,
+    "existingBrowserProfileUsed": false
+  }
+}

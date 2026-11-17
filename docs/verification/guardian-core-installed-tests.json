@@ -1,0 +1,706 @@
+{
+  "dateUtc": "2026-11-17T12:20:18.2159425+00:00",
+  "failures": 0,
+  "results": [
+    {
+      "name": "Vault excludes UTF-8 secret",
+      "passed": true
+    },
+    {
+      "name": "Vault excludes UTF-16 secret",
+      "passed": true
+    },
+    {
+      "name": "Metadata is also encrypted",
+      "passed": true
+    },
+    {
+      "name": "Current Windows user decrypts",
+      "passed": true
+    },
+    {
+      "name": "List does not expose secret",
+      "passed": true
+    },
+    {
+      "name": "Explicit replacement",
+      "passed": true
+    },
+    {
+      "name": "Deletion persists",
+      "passed": true
+    },
+    {
+      "name": "ChatGPT passwords rejected",
+      "passed": true
+    },
+    {
+      "name": "Tampered vault fails closed",
+      "passed": true
+    },
+    {
+      "name": "Decryption error preserves vault",
+      "passed": true
+    },
+    {
+      "name": "Log excludes secret and label",
+      "passed": true
+    },
+    {
+      "name": "ChatGPT success parsing",
+      "passed": true
+    },
+    {
+      "name": "API auth distinct from ChatGPT",
+      "passed": true
+    },
+    {
+      "name": "Unauthenticated parsing",
+      "passed": true
+    },
+    {
+      "name": "Bad config is an error",
+      "passed": true
+    },
+    {
+      "name": "Unknown response fails closed",
+      "passed": true
+    },
+    {
+      "name": "Timeout remains error",
+      "passed": true
+    },
+    {
+      "name": "Nonzero exit cannot claim success",
+      "passed": true
+    },
+    {
+      "name": "PowerShell quoting",
+      "passed": true
+    },
+    {
+      "name": "Numeric version ordering",
+      "passed": true
+    },
+    {
+      "name": "PowerShell 7.7\u002B executes",
+      "passed": true
+    },
+    {
+      "name": "Codex version verified",
+      "passed": true
+    },
+    {
+      "name": "Live auth status recognized",
+      "passed": true
+    },
+    {
+      "name": "Empty home is unauthenticated",
+      "passed": true
+    },
+    {
+      "name": "Visible terminal preserves I/O",
+      "passed": true
+    },
+    {
+      "name": "Normal sandbox explicit",
+      "passed": true
+    },
+    {
+      "name": "Full access preserves approvals",
+      "passed": true
+    },
+    {
+      "name": "No silent elevation",
+      "passed": true
+    },
+    {
+      "name": "Ambient API credentials excluded",
+      "passed": true
+    },
+    {
+      "name": "Hung process bounded",
+      "passed": true
+    },
+    {
+      "name": "Inherited pipe cannot outlive command deadline",
+      "passed": true
+    },
+    {
+      "name": "Chromium discovered",
+      "passed": true
+    },
+    {
+      "name": "Selected browser executable",
+      "passed": true
+    },
+    {
+      "name": "Isolated browser profile",
+      "passed": true
+    },
+    {
+      "name": "Official device URL",
+      "passed": true
+    },
+    {
+      "name": "Unconfirmed browser blocked",
+      "passed": true
+    },
+    {
+      "name": "Wrong executable rejected",
+      "passed": true
+    },
+    {
+      "name": "Missing browser rejected",
+      "passed": true
+    },
+    {
+      "name": "Standard login default guard",
+      "passed": true
+    },
+    {
+      "name": "Git and gh execute",
+      "passed": true
+    },
+    {
+      "name": "GitHub existing session recognized",
+      "passed": true
+    },
+    {
+      "name": "GitHub selects the active account",
+      "passed": true
+    },
+    {
+      "name": "GitHub JSON exit zero is not authentication",
+      "passed": true
+    },
+    {
+      "name": "GitHub rejects missing active account",
+      "passed": true
+    },
+    {
+      "name": "GitHub rejects unknown status format",
+      "passed": true
+    },
+    {
+      "name": "Only one login attempt",
+      "passed": true
+    },
+    {
+      "name": "API key uses standard input",
+      "passed": true
+    },
+    {
+      "name": "Login gate released",
+      "passed": true
+    },
+    {
+      "name": "ANSI CSI stripped across chunks",
+      "passed": true
+    },
+    {
+      "name": "ANSI OSC and DCS payloads discarded",
+      "passed": true
+    },
+    {
+      "name": "ANSI C1 controls stripped",
+      "passed": true
+    },
+    {
+      "name": "Current nine-character formatted code detected",
+      "passed": true
+    },
+    {
+      "name": "Second output value cannot replace attempt code",
+      "passed": true
+    },
+    {
+      "name": "Code cleared from parser",
+      "passed": true
+    },
+    {
+      "name": "URLs prose wrong-length and lowercase values rejected",
+      "passed": true
+    },
+    {
+      "name": "Unhyphenated nine-character code supported",
+      "passed": true
+    },
+    {
+      "name": "Oversized output line bounded and next line recovered",
+      "passed": true
+    },
+    {
+      "name": "Reported expiry parsed",
+      "passed": true
+    },
+    {
+      "name": "Expiry error recognized",
+      "passed": true
+    },
+    {
+      "name": "Clipboard contains exact cleaned code",
+      "passed": true
+    },
+    {
+      "name": "Owned temporary clipboard value cleared",
+      "passed": true
+    },
+    {
+      "name": "Unrelated newer clipboard content preserved",
+      "passed": true
+    },
+    {
+      "name": "Clipboard refuses malformed code",
+      "passed": true
+    },
+    {
+      "name": "Progress string does not expose code",
+      "passed": true
+    },
+    {
+      "name": "Device login scenario: success",
+      "passed": true
+    },
+    {
+      "name": "Same home and file storage retained: success",
+      "passed": true
+    },
+    {
+      "name": "Terminal state contains no code: success",
+      "passed": true
+    },
+    {
+      "name": "ANSI-free code from success",
+      "passed": true
+    },
+    {
+      "name": "Explicit device authentication state sequence",
+      "passed": true
+    },
+    {
+      "name": "Device login scenario: stderr",
+      "passed": true
+    },
+    {
+      "name": "Same home and file storage retained: stderr",
+      "passed": true
+    },
+    {
+      "name": "Terminal state contains no code: stderr",
+      "passed": true
+    },
+    {
+      "name": "ANSI-free code from stderr",
+      "passed": true
+    },
+    {
+      "name": "Device login scenario: fail",
+      "passed": true
+    },
+    {
+      "name": "Same home and file storage retained: fail",
+      "passed": true
+    },
+    {
+      "name": "Terminal state contains no code: fail",
+      "passed": true
+    },
+    {
+      "name": "Device login scenario: false-success",
+      "passed": true
+    },
+    {
+      "name": "Same home and file storage retained: false-success",
+      "passed": true
+    },
+    {
+      "name": "Terminal state contains no code: false-success",
+      "passed": true
+    },
+    {
+      "name": "Device login scenario: expire",
+      "passed": true
+    },
+    {
+      "name": "Same home and file storage retained: expire",
+      "passed": true
+    },
+    {
+      "name": "Terminal state contains no code: expire",
+      "passed": true
+    },
+    {
+      "name": "Device login scenario: already",
+      "passed": true
+    },
+    {
+      "name": "Same home and file storage retained: already",
+      "passed": true
+    },
+    {
+      "name": "Terminal state contains no code: already",
+      "passed": true
+    },
+    {
+      "name": "Authenticated home starts no new authorization",
+      "passed": true
+    },
+    {
+      "name": "Device login scenario: badstatus",
+      "passed": true
+    },
+    {
+      "name": "Same home and file storage retained: badstatus",
+      "passed": true
+    },
+    {
+      "name": "Terminal state contains no code: badstatus",
+      "passed": true
+    },
+    {
+      "name": "Overlapping device attempt prevented",
+      "passed": true
+    },
+    {
+      "name": "Device and API-key login share one gate",
+      "passed": true
+    },
+    {
+      "name": "Cancellation terminates pending flow promptly",
+      "passed": true
+    },
+    {
+      "name": "Deadline ends pending login without success",
+      "passed": true
+    },
+    {
+      "name": "Invalid home fails and releases gate",
+      "passed": true
+    },
+    {
+      "name": "Fresh attempt works after cancellation and failure",
+      "passed": true
+    },
+    {
+      "name": "Unexpected device format fails gracefully within code deadline",
+      "passed": true
+    },
+    {
+      "name": "Guardian healthy snapshot is ready",
+      "passed": true
+    },
+    {
+      "name": "Configuration observation starts with an explicit session baseline",
+      "passed": true
+    },
+    {
+      "name": "Unchanged configuration is recognized",
+      "passed": true
+    },
+    {
+      "name": "Native tooltip counter change is presentation-only",
+      "passed": true
+    },
+    {
+      "name": "Configuration change is distinct from corruption and has no automatic repair",
+      "passed": true
+    },
+    {
+      "name": "Unknown configuration edits withhold private keys and values",
+      "passed": true
+    },
+    {
+      "name": "Configuration diagnostic never rewrites the observed file",
+      "passed": true
+    },
+    {
+      "name": "Oversized configuration remains unverified without crashing",
+      "passed": true
+    },
+    {
+      "name": "Failed comparison retains the original baseline",
+      "passed": true
+    },
+    {
+      "name": "Changing Codex home establishes a separate baseline",
+      "passed": true
+    },
+    {
+      "name": "Failure diagnosis: Codex missing",
+      "passed": true
+    },
+    {
+      "name": "Failure diagnosis: Codex version mismatch",
+      "passed": true
+    },
+    {
+      "name": "Failure diagnosis: PowerShell version mismatch",
+      "passed": true
+    },
+    {
+      "name": "Failure diagnosis: PATH missing",
+      "passed": true
+    },
+    {
+      "name": "Failure diagnosis: Authentication expired",
+      "passed": true
+    },
+    {
+      "name": "Failure diagnosis: Browser missing",
+      "passed": true
+    },
+    {
+      "name": "Failure diagnosis: GitHub authentication unavailable",
+      "passed": true
+    },
+    {
+      "name": "Failure diagnosis: Vault access denied",
+      "passed": true
+    },
+    {
+      "name": "Failure diagnosis: Damaged settings",
+      "passed": true
+    },
+    {
+      "name": "Failure diagnosis: Insufficient disk",
+      "passed": true
+    },
+    {
+      "name": "Failure diagnosis: Multiple Codex installations",
+      "passed": true
+    },
+    {
+      "name": "Failure diagnosis: Unavailable home",
+      "passed": true
+    },
+    {
+      "name": "Failure diagnosis: Failed startup",
+      "passed": true
+    },
+    {
+      "name": "Failure diagnosis: Installation registration conflict",
+      "passed": true
+    },
+    {
+      "name": "Failure diagnosis: Requested workspace write becomes read-only",
+      "passed": true
+    },
+    {
+      "name": "Monitoring and expert access are opt-in",
+      "passed": true
+    },
+    {
+      "name": "Effective read-only context parsed",
+      "passed": true
+    },
+    {
+      "name": "Effective workspace context parsed",
+      "passed": true
+    },
+    {
+      "name": "Unrecognized permission format remains unknown",
+      "passed": true
+    },
+    {
+      "name": "Failed debug command cannot claim write access",
+      "passed": true
+    },
+    {
+      "name": "MXC is a per-command override retaining workspace restriction",
+      "passed": true
+    },
+    {
+      "name": "MXC is not silently selected",
+      "passed": true
+    },
+    {
+      "name": "Scoped permission probe verifies exact file and removes fixtures",
+      "passed": true
+    },
+    {
+      "name": "Exit zero without the file fails workspace verification",
+      "passed": true
+    },
+    {
+      "name": "Failed MXC verification preserves previous settings",
+      "passed": true
+    },
+    {
+      "name": "Authorized MXC recovery verifies and saves only COG preference",
+      "passed": true
+    },
+    {
+      "name": "Recovery explanation and exact preview: CodexPath",
+      "passed": true
+    },
+    {
+      "name": "Recovery explanation and exact preview: PowerShellSelection",
+      "passed": true
+    },
+    {
+      "name": "Recovery explanation and exact preview: CommandWrapper",
+      "passed": true
+    },
+    {
+      "name": "Recovery explanation and exact preview: CodexLogin",
+      "passed": true
+    },
+    {
+      "name": "Recovery explanation and exact preview: BrowserPath",
+      "passed": true
+    },
+    {
+      "name": "Recovery explanation and exact preview: GithubLogin",
+      "passed": true
+    },
+    {
+      "name": "Recovery explanation and exact preview: CodexConflict",
+      "passed": true
+    },
+    {
+      "name": "Recovery explanation and exact preview: ConfigurationAccess",
+      "passed": true
+    },
+    {
+      "name": "Recovery explanation and exact preview: DamagedSettings",
+      "passed": true
+    },
+    {
+      "name": "Recovery explanation and exact preview: Startup",
+      "passed": true
+    },
+    {
+      "name": "Recovery explanation and exact preview: WorkspacePermissions",
+      "passed": true
+    },
+    {
+      "name": "Unauthorized repair preserves settings",
+      "passed": true
+    },
+    {
+      "name": "Recovery plan freezes proposed settings",
+      "passed": true
+    },
+    {
+      "name": "Stale recovery preview refuses writes",
+      "passed": true
+    },
+    {
+      "name": "Verified scoped repair: CodexPath",
+      "passed": true
+    },
+    {
+      "name": "Verified scoped repair: PowerShellSelection",
+      "passed": true
+    },
+    {
+      "name": "Verified scoped repair: CommandWrapper",
+      "passed": true
+    },
+    {
+      "name": "Verified scoped repair: CodexConflict",
+      "passed": true
+    },
+    {
+      "name": "Verified scoped repair: DamagedSettings",
+      "passed": true
+    },
+    {
+      "name": "Verified scoped repair: Startup",
+      "passed": true
+    },
+    {
+      "name": "Wrong PowerShell repair rejected before change",
+      "passed": true
+    },
+    {
+      "name": "Failed post-repair verification rolls back exact settings",
+      "passed": true
+    },
+    {
+      "name": "Invalid browser repair preserves settings",
+      "passed": true
+    },
+    {
+      "name": "Verified browser selection repair",
+      "passed": true
+    },
+    {
+      "name": "Configuration recovery creates only selected empty home",
+      "passed": true
+    },
+    {
+      "name": "Malformed settings fail clearly",
+      "passed": true
+    },
+    {
+      "name": "Damaged settings recover after encrypted backup",
+      "passed": true
+    },
+    {
+      "name": "Backups exclude plaintext malformed content",
+      "passed": true
+    },
+    {
+      "name": "Settings restoration restores previous value",
+      "passed": true
+    },
+    {
+      "name": "Settings backup retention bounded",
+      "passed": true
+    },
+    {
+      "name": "Diagnostic retention bounded",
+      "passed": true
+    },
+    {
+      "name": "Sanitized exports exclude arbitrary descriptions and device codes",
+      "passed": true
+    },
+    {
+      "name": "History clear preserves settings",
+      "passed": true
+    },
+    {
+      "name": "First startup clean",
+      "passed": true
+    },
+    {
+      "name": "Interrupted startup detected",
+      "passed": true
+    },
+    {
+      "name": "Clean shutdown clears marker",
+      "passed": true
+    },
+    {
+      "name": "Vault backup requires explicit approval",
+      "passed": true
+    },
+    {
+      "name": "Encrypted vault backup and restore",
+      "passed": true
+    },
+    {
+      "name": "Terminal arguments reject shell injection",
+      "passed": true
+    },
+    {
+      "name": "Terminal configuration uses explicit CLI arguments",
+      "passed": true
+    },
+    {
+      "name": "Guardian prevents overlapping checks",
+      "passed": true
+    },
+    {
+      "name": "Real bounded Guardian executes synthetic CLI without inventing auth",
+      "passed": true
+    },
+    {
+      "name": "Guardian releases check gate",
+      "passed": true
+    }
+  ]
+}

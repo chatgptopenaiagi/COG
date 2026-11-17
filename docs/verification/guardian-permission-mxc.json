@@ -1,0 +1,48 @@
+{
+  "dateUtc": "2026-11-17T12:20:05.6448524Z",
+  "codexVersion": "codex-cli 0.169.0",
+  "windowsVersion": "10.0.29695.0",
+  "requestedSandbox": "workspace-write",
+  "requestedApproval": "CLI exec default",
+  "windowsBackend": "mxc",
+  "activeHome": "same isolated previously authorized acceptance home",
+  "rawPromptPersisted": false,
+  "permissionFacts": [
+    "workspace-write"
+  ],
+  "inheritedPermissionVariableNames": [],
+  "configurationUnchanged": true,
+  "checks": [
+    {
+      "name": "Ordinary Windows filesystem write",
+      "exitCode": 0,
+      "timedOut": false,
+      "fileExists": true,
+      "exactContent": true,
+      "passed": true
+    },
+    {
+      "name": "direct",
+      "exitCode": 0,
+      "timedOut": false,
+      "fileExists": true,
+      "exactContent": true,
+      "passed": true,
+      "readOnlyReported": false,
+      "outsideWorkspaceReported": false,
+      "approvalRejectionReported": false
+    },
+    {
+      "name": "cog",
+      "exitCode": 0,
+      "timedOut": false,
+      "fileExists": true,
+      "exactContent": true,
+      "passed": true,
+      "readOnlyReported": false,
+      "outsideWorkspaceReported": false,
+      "approvalRejectionReported": false
+    }
+  ],
+  "cause": "Compare default and explicit MXC evidence. A successful model process is insufficient without the exact output file."
+}

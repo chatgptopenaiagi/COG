@@ -1,0 +1,48 @@
+{
+  "dateUtc": "2026-11-17T11:42:09.93387Z",
+  "codexVersion": "codex-cli 0.169.0",
+  "windowsVersion": "10.0.29695.0",
+  "requestedSandbox": "workspace-write",
+  "requestedApproval": "CLI exec default",
+  "activeHome": "same isolated previously authorized acceptance home",
+  "rawPromptPersisted": false,
+  "permissionFacts": [
+    "read-only"
+  ],
+  "inheritedPermissionVariableNames": [],
+  "configurationUnchanged": true,
+  "checks": [
+    {
+      "name": "Ordinary Windows filesystem write",
+      "exitCode": 0,
+      "timedOut": false,
+      "fileExists": true,
+      "exactContent": true,
+      "passed": true
+    },
+    {
+      "name": "direct",
+      "exitCode": 0,
+      "timedOut": false,
+      "fileExists": false,
+      "exactContent": false,
+      "passed": false,
+      "readOnlyReported": false,
+      "outsideWorkspaceReported": false,
+      "approvalRejectionReported": false
+    },
+    {
+      "name": "cog",
+      "exitCode": 0,
+      "timedOut": false,
+      "fileExists": false,
+      "exactContent": false,
+      "passed": false,
+      "readOnlyReported": false,
+      "outsideWorkspaceReported": false,
+      "approvalRejectionReported": false
+    }
+  ],
+  "cause": "Both correctly quoted direct and COG executions requested workspace-write but failed exact file verification. The supported debug context reported read-only. No inherited SANDBOX or PERMISSION variables were present.",
+  "windowsBackend": "default"
+}

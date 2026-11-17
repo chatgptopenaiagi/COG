@@ -47,6 +47,7 @@ internal static class DeviceLoginTests
                 if($mode -eq 'already' -or (Test-Path -LiteralPath $marker)){Write-Output 'Logged in using ChatGPT';exit 0}
                 Write-Output 'Not logged in';exit 1
             }
+            if($mode -eq 'changed-format'){Write-Output 'Future authorization format not recognized';Start-Sleep -Seconds 60;exit 1}
             $code='AB12'+'-'+'CD345'
             $line=([char]27)+'[1;32m'+$code+([char]27)+'[0m'
             if($mode -eq 'stderr'){[Console]::Error.WriteLine($line)}else{[Console]::Out.WriteLine($line)}
@@ -77,6 +78,7 @@ internal static class DeviceLoginTests
             check("Terminal state contains no code: " + pair.Item1, updates.Count > 0 && updates[^1].Code is null);
             if (pair.Item1 == "already") check("Authenticated home starts no new authorization", calls.Length == 1 && updates.All(update => update.Code is null));
             if (pair.Item1 is "success" or "stderr") check("ANSI-free code from " + pair.Item1, updates.Any(update => update.Code == "AB12-CD345") && result.StatusExitCode == 0);
+            if (pair.Item1 == "success") check("Explicit device authentication state sequence", new[] { DeviceLoginState.NotLoggedIn, DeviceLoginState.StartingLogin, DeviceLoginState.WaitingForCode, DeviceLoginState.CodeReady, DeviceLoginState.WaitingForHumanAuthorization, DeviceLoginState.VerifyingLogin, DeviceLoginState.Authenticated }.All(state => updates.Any(update => update.State == state)));
         }
         var pending = Configure("hang"); var codeReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var attempt = coordinator.StartDevice(pending, new InlineProgress(update => { if (update.Code is not null) codeReady.TrySetResult(); }));
@@ -92,5 +94,8 @@ internal static class DeviceLoginTests
         var invalid = Configure("success"); invalid.CodexHome = "relative-home";
         check("Invalid home fails and releases gate", (await coordinator.StartDevice(invalid)).State == DeviceLoginState.Failed && !coordinator.IsActive);
         check("Fresh attempt works after cancellation and failure", (await coordinator.StartDevice(Configure("success"))).State == DeviceLoginState.Succeeded);
+        watch.Restart();
+        var changedFormat = await coordinator.StartDevice(Configure("changed-format"));
+        check("Unexpected device format fails gracefully within code deadline", changedFormat.State == DeviceLoginState.Failed && watch.Elapsed < TimeSpan.FromSeconds(50) && !coordinator.IsActive);
     }
 }

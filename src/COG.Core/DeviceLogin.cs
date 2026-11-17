@@ -76,7 +76,8 @@ public sealed class DeviceOutputParser
     public void Clear() { Code = null; line.Clear(); }
 }
 
-public enum DeviceLoginState { Checking, Starting, AwaitingAuthorization, Verifying, Succeeded, AlreadyAuthenticated, Cancelled, Expired, Failed }
+public enum DeviceLoginState { Checking, StartingLogin, WaitingForHumanAuthorization, VerifyingLogin, Authenticated, AlreadyAuthenticated, Cancelled, Expired, Failed, NotLoggedIn, WaitingForCode, CodeReady,
+    Starting = StartingLogin, AwaitingAuthorization = WaitingForHumanAuthorization, Verifying = VerifyingLogin, Succeeded = Authenticated }
 // Classes deliberately have no generated ToString containing temporary codes.
 public sealed class DeviceLoginUpdate(DeviceLoginState state, string? code = null, DateTimeOffset? expiresAt = null)
 {
@@ -98,7 +99,8 @@ public sealed partial class LoginCoordinator
             CodexHome = source.CodexHome, WorkingDirectory = source.WorkingDirectory,
             BrowserPath = source.BrowserPath, UngoogledConfirmed = source.UngoogledConfirmed };
         var stdoutParser = new DeviceOutputParser(); var stderrParser = new DeviceOutputParser();
-        var sync = new object(); string? currentCode = null; bool finished = false;
+        var sync = new object(); string? currentCode = null; bool finished = false; bool formatTimeout = false;
+        using var codeDeadline = new Timer(_ => { lock (sync) { if (!finished && currentCode is null) { formatTimeout = true; timeout?.Cancel(); } } }, null, Timeout.Infinite, Timeout.Infinite);
         DateTimeOffset expiresAt = DateTimeOffset.UtcNow.Add(maximumDuration ?? TimeSpan.FromMinutes(15));
         int? loginExit = null; int? statusExit = null;
         userCancelled = false;
@@ -123,6 +125,8 @@ public sealed partial class LoginCoordinator
                     if (currentCode is null && parser.Code is { } code)
                     {
                         currentCode = code;
+                        codeDeadline.Change(Timeout.Infinite, Timeout.Infinite);
+                        Report(DeviceLoginState.CodeReady, code);
                         Report(DeviceLoginState.AwaitingAuthorization, code);
                     }
                 }
@@ -142,11 +146,15 @@ public sealed partial class LoginCoordinator
             var initialAuth = AuthStatus.Parse(initial);
             if (initialAuth.State == AuthState.ChatGpt) { statusExit = initial.ExitCode; return Result(DeviceLoginState.AlreadyAuthenticated, AuthState.ChatGpt); }
             if (initialAuth.State == AuthState.Error) { statusExit = initial.ExitCode; return Result(DeviceLoginState.Failed); }
+            Report(DeviceLoginState.NotLoggedIn);
             Report(DeviceLoginState.Starting);
             var info = Processes.Codex(settings, false, Arguments("login", "--device-auth"));
             info.Environment["NO_COLOR"] = "1"; info.Environment["TERM"] = "dumb";
             info.RedirectStandardOutput = true; info.RedirectStandardError = true;
             current = Process.Start(info) ?? throw new InvalidOperationException();
+            using var children = new ProcessLifetime(current);
+            Report(DeviceLoginState.WaitingForCode);
+            codeDeadline.Change(TimeSpan.FromSeconds(45), Timeout.InfiniteTimeSpan);
             var completion = Task.WhenAll(Read(current.StandardOutput, stdoutParser, timeout.Token), Read(current.StandardError, stderrParser, timeout.Token), current.WaitForExitAsync(timeout.Token));
             try { await completion.WaitAsync(timeout.Token); }
             catch (OperationCanceledException) { _ = completion.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted); throw; }
@@ -160,7 +168,7 @@ public sealed partial class LoginCoordinator
             var auth = AuthStatus.Parse(verified);
             return Result(auth.State == AuthState.ChatGpt ? DeviceLoginState.Succeeded : DeviceLoginState.Failed, auth.State);
         }
-        catch (OperationCanceledException) { return Result(userCancelled || token.IsCancellationRequested ? DeviceLoginState.Cancelled : DeviceLoginState.Expired); }
+        catch (OperationCanceledException) { return Result(userCancelled || token.IsCancellationRequested ? DeviceLoginState.Cancelled : formatTimeout ? DeviceLoginState.Failed : DeviceLoginState.Expired); }
         catch { return Result(DeviceLoginState.Failed); } // Never propagate secret-bearing CLI output or exception text.
         finally
         {

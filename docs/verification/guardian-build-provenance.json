@@ -1,0 +1,119 @@
+{
+  "recordedUtc": "2026-11-17T12:34:25.2727827Z",
+  "version": "2.0.0",
+  "sourceInputsModifiedAfterPublish": [],
+  "applicationSha256": "3ab135cdf0e2d9c5b69d71fc1c737cc7009b79bb063550900a148472e3237a7d",
+  "coreSha256": "10ca1ad169c7394bbfbd3bb42d79cd7f78478b5613035331132be09e4cd72208",
+  "installerSha256": "4cf83fd362cfecb942eb6f5bced4ca3e23875840b3969be13e6012428e65e946",
+  "sourceInputs": [
+    {
+      "path": "Directory.Build.props",
+      "sha256": "b42e9578af16051e1686abe666e3677ebb8f74e583e0e22aa2a63135187611ec"
+    },
+    {
+      "path": "global.json",
+      "sha256": "a5f0c220173a5550260d12742a7d3829f00e7b98c145dbbacf4b7a5766dbc53d"
+    },
+    {
+      "path": "src/COG.Core/COG.Core.csproj",
+      "sha256": "4536ae58275aa871bd7eecf33c17b0e514a9f2d7ed0b49c9211d8f0d7b1eb52d"
+    },
+    {
+      "path": "src/COG.Core/ConfigurationChanges.cs",
+      "sha256": "f936c87ae62b1140fc3e2f0ea22cd205a7cc16d760686949635b8ddfe2a43b7a"
+    },
+    {
+      "path": "src/COG.Core/DeviceCodeTerminal.cs",
+      "sha256": "59ecda759429542948656b09364e0144f4479f006896e6320d7a8ace95c3e5f6"
+    },
+    {
+      "path": "src/COG.Core/DeviceLogin.cs",
+      "sha256": "a063c4a23ec7a3290ff20dfd0a3fca40cfbd4d3b536a0e43c23a242c9e9caddb"
+    },
+    {
+      "path": "src/COG.Core/Diagnostics.cs",
+      "sha256": "9931b36cbeedf464c1df01ff8e61fcf65aab58ff238e3256bdb33e9af4a62a94"
+    },
+    {
+      "path": "src/COG.Core/Discovery.cs",
+      "sha256": "5a6979c4039f138910eb1f5b82e06f7439070b2d56dc483175e1775fcd752995"
+    },
+    {
+      "path": "src/COG.Core/Guardian.cs",
+      "sha256": "df6c6e63804915672e6de9deb9fa4888ab408aefc1d77090cc3ad676f1cf9ea2"
+    },
+    {
+      "path": "src/COG.Core/Integrations.cs",
+      "sha256": "2d7cf20ee4b656a3b3dad37d3782fc0dd5e4efc3bc9f861dd94ef72f824641fb"
+    },
+    {
+      "path": "src/COG.Core/Processes.cs",
+      "sha256": "927113997760fbb8fef61676405e5a7acf1df6cc2339a9e2f841253a71507cfb"
+    },
+    {
+      "path": "src/COG.Core/ProcessLifetime.cs",
+      "sha256": "6a5c30b4e4c72fcb04a8d5dec4202c46dc4dd5d0863edebe7ffb5a59b101ba18"
+    },
+    {
+      "path": "src/COG.Core/Recovery.cs",
+      "sha256": "479c884b762e61e89d003c5dac575c86245bcbc012c6df9aa19591293ed294e0"
+    },
+    {
+      "path": "src/COG.Core/SettingsStore.cs",
+      "sha256": "0b72491ded2bcb2cacb59ccfd3d4c64c66fb1d03babc8aaf530a78f2b631fbbb"
+    },
+    {
+      "path": "src/COG.Core/Storage.cs",
+      "sha256": "94be987c2d982f07f119214beb688610bc6e5086cb82c91306dc552b91ce2f63"
+    },
+    {
+      "path": "src/COG.Core/WorkspacePermissions.cs",
+      "sha256": "c4f86f6dbe553fe0746d991edd3f03dfef2d51a970b4da233f241dd3c902a292"
+    },
+    {
+      "path": "src/COG/app.manifest",
+      "sha256": "89c3166ba3796cd103e7adc50fb00ddcd7561dece8ba8624182f62b8563ecb2b"
+    },
+    {
+      "path": "src/COG/App.xaml",
+      "sha256": "59c99204bd011d34008e54f90988aa5e3bd613c5829c8949d62a621de37c6ddf"
+    },
+    {
+      "path": "src/COG/App.xaml.cs",
+      "sha256": "7b46fb3128e66e53dbb29f1cb2a27eedb6e0c96ecab13f79c3a2705c8b23b10c"
+    },
+    {
+      "path": "src/COG/COG.csproj",
+      "sha256": "6f9ba8b99d7b9967c7951b3adc57cfc8001bdb7f7bd982fb2f19da35ff0ed529"
+    },
+    {
+      "path": "src/COG/cog.ico",
+      "sha256": "b39dc587623df261c8e273421067fa0f448e4eaf0ba005840c636a0002e4464c"
+    },
+    {
+      "path": "src/COG/DeviceLoginWindow.xaml",
+      "sha256": "5287634b0045bc48d3305d85ec381ff8b6324c3c8116785a73d56b2ce7ac05be"
+    },
+    {
+      "path": "src/COG/DeviceLoginWindow.xaml.cs",
+      "sha256": "43a4f508619828d34fa7a60c44003853c98ae0a6b83d3481162bab6e161d72d2"
+    },
+    {
+      "path": "src/COG/GuardianWindow.cs",
+      "sha256": "879fd57791d3c407fa3cf5d20750e514f5f776c404204d13856450f890412b59"
+    },
+    {
+      "path": "src/COG/MainWindow.xaml",
+      "sha256": "7b574597b54dbcae3d7532025445a2a7eeb87fa2ec1f42420f99c45ebf8fa665"
+    },
+    {
+      "path": "src/COG/MainWindow.xaml.cs",
+      "sha256": "148f2465dfecc304cde0ff7beaed95338848016c7e39c5fe5d81dcd81e2ececc"
+    },
+    {
+      "path": "src/COG/Styles.xaml",
+      "sha256": "68f8a515d80059dba09f029342d8fe07516067983757ef6ab9d509aad8d1e89b"
+    }
+  ],
+  "sourceHashScope": "Working-tree bytes used for the build; Git may normalize line endings in the source archive."
+}

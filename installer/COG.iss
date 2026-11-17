@@ -1,4 +1,4 @@
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "2.0.0"
 [Setup]
 AppId={code:ApplicationId}
 AppName=COG
@@ -14,7 +14,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.22000
 OutputDir=..\artifacts\release
-OutputBaseFilename=COG-Setup-1.1.0-win-x64
+OutputBaseFilename=COG-Setup-2.0.0-win-x64
 SetupIconFile=..\src\COG\cog.ico
 UninstallDisplayIcon={app}\COG.exe
 VersionInfoVersion={#MyAppVersion}
@@ -24,7 +24,7 @@ WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
 [Files]
-Source: "..\artifacts\publish-1.1.0\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\artifacts\publish-2.0.0\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
 Name: "{autoprograms}\{code:ShortcutName}"; Filename: "{app}\COG.exe"
 Name: "{autodesktop}\{code:ShortcutName}"; Filename: "{app}\COG.exe"
@@ -66,3 +66,4 @@ begin
   Result := Result and (CompareText(Target, Expected) = 0);
   if not Result then MsgBox('Validation setup requires a unique ID and its separate COG-Validation directory.', mbError, MB_OK);
 end;
+

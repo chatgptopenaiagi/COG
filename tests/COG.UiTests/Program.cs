@@ -36,7 +36,7 @@ internal static class Program
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/COG;component/Styles.xaml") });
         app.Startup += async (_, _) =>
         {
-            try { await Run(root); }
+            try { await Run(root); await GuardianUiTests.Run(root, (await Discovery.PowerShell()).First(p => p.Eligible).Path, Check); }
             catch (Exception ex) { Check("Unexpected UI fixture error: " + ex.GetType().Name, false); }
             finally
             {
@@ -71,7 +71,7 @@ internal static class Program
             [Console]::Out.WriteLine(([char]27)+'[1;32m'+('AB12'+'-'+'CD345')+([char]27)+'[0m')
             if($mode -eq 'expire'){Write-Output 'This code expires in 2 seconds'}
             [Console]::Out.Flush()
-            $deadline=[DateTime]::UtcNow.AddSeconds(30)
+            $deadline=[DateTime]::UtcNow.AddSeconds(90)
             while(!(Test-Path -LiteralPath (Join-Path $env:CODEX_HOME 'complete.signal')) -and [DateTime]::UtcNow -lt $deadline){Start-Sleep -Milliseconds 100}
             if($mode -eq 'fail'){exit 1}
             Set-Content -LiteralPath $marker -Value 'synthetic success'
@@ -81,6 +81,7 @@ internal static class Program
         {
             string home = Path.Combine(root, mode); Directory.CreateDirectory(home); File.WriteAllText(Path.Combine(home, "scenario.txt"), mode);
             var settings = new Settings { CodexPath = fixture, PowerShellPath = shell, CodexHome = home, WorkingDirectory = root };
+            if (mode == "success") { settings.BrowserPath = Discovery.Browsers().First(); settings.UngoogledConfirmed = true; }
             using var login = new LoginCoordinator();
             var window = new DeviceLoginWindow(settings, login, fileCredentials: true);
             try
@@ -88,6 +89,14 @@ internal static class Program
                 window.Show();
                 var code = Find<TextBlock>(window, "CodeText");
                 await Until(() => code.Text == FixtureCode || window.Completion.IsCompleted);
+                if (mode == "success")
+                {
+                    Click(window, "BrowserButton"); await Until(() => window.BrowserProcessId.HasValue);
+                    using var browser = Process.GetProcessById(window.BrowserProcessId!.Value);
+                    await Task.Delay(1000);
+                    Check("Native authorization button launches actual configured Chromium", !browser.HasExited && Directory.Exists(Path.Combine(home, "cog-browser", "browser-profile")));
+                    if (!browser.HasExited) { browser.Kill(true); await browser.WaitForExitAsync(); }
+                }
                 if (mode != "already")
                 {
                     Check("Native dialog shows clean nine-character code: " + mode, code.Text == FixtureCode && !code.Text.Contains('\x1b') && code.Text.Replace("-", "").Length == 9 && code.FontSize >= 40);
@@ -116,6 +125,12 @@ internal static class Program
                         }
                     }
                     if (mode == "cancel") { Clipboard.SetText("COG synthetic newer clipboard content"); Click(window, "CancelButton"); }
+                    else if (mode == "success")
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(31));
+                        Check("Clipboard timer clears code while login remains pending", !window.Completion.IsCompleted && (!Clipboard.ContainsText() || Clipboard.GetText() != FixtureCode));
+                        File.WriteAllText(Path.Combine(home, "complete.signal"), "complete");
+                    }
                     else if (mode != "expire") File.WriteAllText(Path.Combine(home, "complete.signal"), "complete");
                 }
                 var outcome = await window.Completion.WaitAsync(TimeSpan.FromSeconds(20));

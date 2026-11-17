@@ -21,6 +21,7 @@ public static class Processes
         try
         {
             process.Start();
+            using var children = new ProcessLifetime(process);
             var stdout = ReadBounded(process.StandardOutput, timeout.Token); var stderr = ReadBounded(process.StandardError, timeout.Token);
             var completion = Task.WhenAll(stdout, stderr, process.WaitForExitAsync(timeout.Token));
             try { await completion.WaitAsync(timeout.Token); }
@@ -35,6 +36,7 @@ public static class Processes
             return new(process.ExitCode, (await stdout) + "\n" + (await stderr));
         }
         catch (System.ComponentModel.Win32Exception) { return new(-1, ""); }
+        catch (InvalidOperationException) { return new(-1, ""); }
     }
     private static async Task<string> ReadBounded(StreamReader stream, CancellationToken token)
     {
@@ -45,6 +47,7 @@ public static class Processes
     public static ProcessStartInfo Codex(Settings settings, bool terminal, params string[] arguments)
     {
         if (!File.Exists(settings.PowerShellPath) || !File.Exists(settings.CodexPath)) throw new InvalidOperationException("Detect or select PowerShell 7.7+ and Codex first.");
+        if (settings.UseMxcSandbox) arguments = ["-c", "windows.sandbox=\"mxc\"", .. arguments];
         var command = "& " + QuotePs(settings.CodexPath) + " " + string.Join(" ", arguments.Select(QuotePs)) + "; exit $LASTEXITCODE";
         var info = StartInfo(settings.PowerShellPath, "-NoLogo", "-NoProfile", "-Command", command);
         info.CreateNoWindow = !terminal;
@@ -54,6 +57,13 @@ public static class Processes
         info.Environment.Remove("OPENAI_API_KEY"); info.Environment.Remove("CODEX_API_KEY"); info.Environment.Remove("CODEX_ACCESS_TOKEN");
         return info;
     }
-    public static ProcessStartInfo Terminal(Settings settings, bool fullAccess) => Codex(settings, true,
-        "--sandbox", fullAccess ? "danger-full-access" : "workspace-write", "--ask-for-approval", "on-request", "--cd", settings.WorkingDirectory);
+    public static ProcessStartInfo Terminal(Settings settings, bool fullAccess)
+    {
+        settings.Validate();
+        var args = new List<string> { "--sandbox", fullAccess ? "danger-full-access" : "workspace-write", "--ask-for-approval", "on-request", "--cd", settings.WorkingDirectory };
+        if (settings.NoAlternateScreen) args.Add("--no-alt-screen");
+        if (settings.Model.Length > 0) args.AddRange(["--model", settings.Model]);
+        if (settings.CodexProfile.Length > 0) args.AddRange(["--profile", settings.CodexProfile]);
+        return Codex(settings, true, args.ToArray());
+    }
 }

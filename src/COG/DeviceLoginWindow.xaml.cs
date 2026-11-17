@@ -20,6 +20,7 @@ public partial class DeviceLoginWindow : Window
     private readonly TaskCompletionSource<DeviceLoginResult?> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public Task<DeviceLoginResult?> Completion => completion.Task;
     public DeviceLoginResult? Result { get; private set; }
+    public int? BrowserProcessId { get; private set; }
     public DeviceLoginWindow(Settings settings, LoginCoordinator coordinator, bool fileCredentials = false)
     {
         InitializeComponent(); this.settings = settings; this.coordinator = coordinator; this.fileCredentials = fileCredentials;
@@ -44,13 +45,16 @@ public partial class DeviceLoginWindow : Window
     {
         if (isClosed || finished) return;
         current = update;
-        bool hasCode = update.State == DeviceLoginState.AwaitingAuthorization && DeviceOutputParser.IsCode(update.Code);
+        bool hasCode = update.State is DeviceLoginState.AwaitingAuthorization or DeviceLoginState.CodeReady && DeviceOutputParser.IsCode(update.Code);
         CodeText.Text = hasCode ? update.Code : "—";
         CopyButton.IsEnabled = BrowserButton.IsEnabled = hasCode;
         if (!hasCode) { ClearClipboard(); ExpiryText.Text = ""; }
         StateText.Text = update.State switch
         {
             DeviceLoginState.Checking => "Checking this Codex home…",
+            DeviceLoginState.NotLoggedIn => "NOT LOGGED IN · Official login is required.",
+            DeviceLoginState.WaitingForCode => "WAITING FOR CODE · Requesting a readable authorization code…",
+            DeviceLoginState.CodeReady => "CODE READY · Copy the code and open the authorization page.",
             DeviceLoginState.Starting => "Requesting a new code from the official Codex CLI…",
             DeviceLoginState.AwaitingAuthorization => "Waiting for you to authorize in Ungoogled Chromium.",
             DeviceLoginState.Verifying => "Verifying login in this same Codex home…",
@@ -86,7 +90,7 @@ public partial class DeviceLoginWindow : Window
     private void OpenBrowser(object sender, RoutedEventArgs e)
     {
         if (finished || current.Code is null || current.ExpiresAt <= DateTimeOffset.UtcNow) return;
-        try { Process.Start(Browser.DeviceBrowser(settings, fileCredentials ? System.IO.Path.Combine(settings.CodexHome, "cog-browser") : LocalData.Root))?.Dispose(); }
+        try { using var browser = Process.Start(Browser.DeviceBrowser(settings, fileCredentials ? System.IO.Path.Combine(settings.CodexHome, "cog-browser") : LocalData.Root)); BrowserProcessId = browser?.Id; }
         catch { ClipboardText.Text = "Unable to open the selected Ungoogled Chromium. Check Browser & settings."; }
     }
     private void ShowTerminal(object sender, RoutedEventArgs e)

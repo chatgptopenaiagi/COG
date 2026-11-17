@@ -1,0 +1,47 @@
+{
+  "dateUtc": "2026-11-17T12:27:05.3318759Z",
+  "status": "UNRESOLVED",
+  "releaseBlocked": true,
+  "byteComparison": "FAILED",
+  "functionalDamage": "NOT DEMONSTRATED",
+  "baselineUtc": "2026-11-17T12:13:58.8792006Z",
+  "files": [
+    {
+      "file": "Local State",
+      "baselineSha256": "0881d1d383c9ed58c2862b2d2e621847714091ef70b007036077a2d5ba4f9fe7",
+      "currentSha256": "3aa8f6afc9c041b1b1ace9c387a4f360666650dc6b8824039eec6ceccffa3b00",
+      "byteIdentical": false,
+      "modifiedUtc": "2026-11-17T12:17:50.4307434Z"
+    },
+    {
+      "file": "Preferences",
+      "baselineSha256": "cbe68e746762c4d301ab7c6d4122d15935e2e6573aac32e65bb28bf05a9f4c23",
+      "currentSha256": "39a329802d6b531ef3e438ec8534805fafb2de6e9e700e26a1f21460bd839d40",
+      "byteIdentical": false,
+      "modifiedUtc": "2026-11-17T12:26:24.2336857Z"
+    },
+    {
+      "file": "Secure Preferences",
+      "baselineSha256": "7e43d3d344f9512bc5e910b5412b15c0a074ccde985b8d69f6d94ed2b7d00410",
+      "currentSha256": "7e43d3d344f9512bc5e910b5412b15c0a074ccde985b8d69f6d94ed2b7d00410",
+      "byteIdentical": true,
+      "modifiedUtc": "2026-11-17T11:26:45.46987Z"
+    }
+  ],
+  "originalSnapshotAvailable": false,
+  "changedKeysEstablished": false,
+  "writerEstablished": false,
+  "ownerBrowser": {
+    "processId": 14944,
+    "startedUtc": "2026-11-17T08:57:29.614652Z",
+    "runningBeforeFinalChecks": true
+  },
+  "hypothesis": "The already-running Chromium may persist ordinary runtime state. No write-audit evidence or historical key-level snapshot establishes the two changes.",
+  "testIsolation": "Native GUI tests verified separate browser profile launch. No COG code changes the existing Chromium configuration.",
+  "observation": "A subsequent 240-second read-only observation recorded seven preference-file changes while COG.exe and COG.UiTests.exe were absent in all 110 process samples. This establishes that later changes occur without COG, but does not reconstruct the original baseline differences.",
+  "currentFilesLeftUntouched": true,
+  "cookiesPasswordsOrTokensExamined": false,
+  "rawValuesExported": false,
+  "operatorAttributionRequested": true,
+  "betaDisposition": "Owner explicitly accepted the unresolved original hash discrepancy for this prerelease. The raw byte-comparison remains FAILED."
+}

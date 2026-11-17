@@ -1,6 +1,6 @@
 # Native device authentication
 
-COG 1.1.0 ports the operator-confirmed clean login script into compiled C# and WPF. End users select LOGIN WITH CHATGPT in COG; no development or repair script is required.
+COG 2.0.0 retains the 1.1.0 port of the operator-confirmed clean login script into compiled C# and WPF. End users select LOGIN WITH CHATGPT in COG; no development or repair script is required.
 
 The coordinator freezes the Codex home and executable paths, checks existing authentication and starts one official device-login process. Standard output and error are drained independently. A streaming ANSI state machine handles sequences split across reads. The bounded parser accepts a stand-alone or explicitly labeled nine-character uppercase alphanumeric code, optionally formatted XXXX-XXXXX. Only the first code of that attempt is retained; arbitrary subprocess output is discarded.
 
@@ -13,3 +13,5 @@ Success requires both successful login-process exit and ChatGPT status from the 
 For controlled verification, run COG.exe --device-login --codex-home with a separate absolute directory argument. This opens the same compiled dialog without changing saved settings. The home must differ from the configured working home. This mode uses file credential storage and a new Chromium profile under that home, preserving the working environment. The operator completes authorization.
 
 COG keeps temporary codes in memory only, excluding them from activity logs, settings, vault, reports and Git. Managed strings cannot guarantee forensic memory erasure. The official CLI owns authentication persistence and Chromium owns browser data. Uninstall retains those user-owned locations.
+
+The state sequence includes NOT LOGGED IN, STARTING LOGIN, WAITING FOR CODE, CODE READY, WAITING FOR HUMAN AUTHORIZATION, VERIFYING LOGIN, AUTHENTICATED, EXPIRED, CANCELLED and FAILED. An initial checking state and an already-authenticated outcome avoid unnecessary authentication replacement. If output changes and no recognizable code arrives within 45 seconds, the attempt ends as failed with a readable explanation; raw output is not displayed or persisted. Overall authorization also has a deadline. No retry starts without a new user action.

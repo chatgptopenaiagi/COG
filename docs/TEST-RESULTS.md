@@ -1,36 +1,22 @@
-# COG 1.1.0 verification
+# COG 2.0.0 test results
 
-Date: 2026-11-17. Windows x64; .NET SDK 11.0.100; self-contained net10.0-windows application. Existing PowerShell 7.7.0, Codex CLI 0.169.0, Ungoogled Chromium, Git and GitHub CLI were reused.
+Final acceptance uses compiled installed assemblies and the actual installed executable, with isolated application/test directories. The working installation is preserved. Reports contain synthetic test names, booleans and sanitized outcomes; private paths and authentication data remain under ignored artifacts.
 
-## Authentication provenance
+| Suite | Passed | Evidence |
+|---|---:|---|
+| Installed core regression and failure recovery | 175 | [Core](verification/guardian-core-installed-tests.json) |
+| Installed native device/Guardian/Recovery GUI | 65 | [GUI](verification/guardian-ui-installed-tests.json) |
+| Actual installed executable and Codex terminal | 15 | [Executable](verification/guardian-executable-tests.json) |
+| Different ordinary account: vault ACL and DPAPI | 4 | [Cross-account](verification/guardian-cross-account-tests.json) |
+| Final installer/uninstaller and preservation | 16 | [Lifecycle](verification/guardian-installer-tests.json) |
+| Artifact/version/runtime/payload checks | 9 | [Artifacts](verification/guardian-final-artifacts.json) |
+| Publication scanner self-tests | 4 | [Audit tests](verification/publication-audit-tests.json) |
+| Corrected direct/COG workspace writes | 3 | [MXC comparison](verification/guardian-permission-mxc.json) |
 
-- Original working COG login/application and clean PowerShell reference script: USER-CONFIRMED SUCCESSFUL.
-- Browser authorization during the installed native COG 1.1.0 test: USER-CONFIRMED SUCCESSFUL.
-- Installed native dialog plus independent official CLI status in the identical isolated home: AUTOMATED-VERIFIED, ChatGpt, exit code 0. Both used file credential storage in that home.
-- Existing credentials, settings, vault, shortcuts and working installation: AUTOMATED-VERIFIED unchanged. The original home still reports ChatGPT authentication.
+Total: 291 named passing functional/package/security checks. The additional preservation report has 11 passes and one FAILED browser-settings byte comparison, explicitly accepted by the owner for beta publication only. The [default-backend comparison](verification/guardian-permission-default.json) deliberately retains the two failed file-creation outcomes that motivated the fix; those are not relabeled as passes. [Authentication and live model evidence](verification/guardian-auth-acceptance.json) separately records same-home ChatGPT status, native dialog verification and exact-file live task acceptance.
 
-An empty test home reporting Not logged in never implied failure of the working session. Historical Mission 03 evidence retains its original scope; successful 1.1.0 native acceptance uses its own isolated home.
+Human evidence: the operator previously confirmed successful official browser authorization through the 1.1.0 native flow. No independent beginner usability study or fresh 2.0 human authorization is claimed. A repeatable simulated journey, real terminal launch and live model-created file provide current automated evidence.
 
-## Final checks
+The [configuration review](verification/guardian-config-investigation.json) is resolved: only the official CLI tooltip counter changed, confirmed by exact original-hash reconstruction. The [browser review](verification/guardian-browser-review.json) remains unresolved and its raw hash comparison remains FAILED. [Owner beta authorization](verification/guardian-beta-decision.json) accepts that specific observation without waiving other gates. Credentials, vault, shortcuts and the working installation retained their baselines. An initial concurrent console/GUI run failed; the independent complete installed GUI rerun passed all 65 checks.
 
-| Suite | Result | Evidence |
-|---|---|---|
-| Core regression against installed core assembly | 94/94 pass | [Core](verification/device-core-installed-tests.json) |
-| Native dialog using installed COG assemblies | 37/37 pass | [Device GUI](verification/device-ui-installed-tests.json) |
-| Installed main window and real Codex terminal | 10/10 pass | [Installed GUI](verification/device-ux-installed-gui-tests.json) |
-| Exact installer install/uninstall and preservation | 16/16 pass | [Installer](verification/device-ux-installer-tests.json) |
-| Real native code, copy, cleanup and authentication | 10/10 pass | [Live GUI](verification/device-ux-live-ui.json) |
-| Payload, version, SDK/target and installer integrity | 9/9 pass | [Artifacts](verification/device-ux-final-artifacts.json) |
-| Publication-audit regression | 4/4 pass | [Audit](verification/publication-audit-tests.json) |
-
-These are 180 passing assertions. The live browser authorization step was performed by the operator, not unattended automation. The source-build GUI suite additionally passed 36 checks.
-
-Core tests cover split ANSI CSI/OSC/DCS sequences, bounded output, code formats and boundaries, stdout/stderr, clipboard ownership, cancellation, expiry, timeout, retry, overlapping login prevention, API/device gate sharing, initial authenticated/error states, false success and frozen-home verification. Existing vault, process, browser and GitHub regressions remain covered.
-
-GUI tests render the real WPF dialog, invoke Copy Code, inspect its font/value, exercise all terminal states and read the visible PowerShell console buffer. Fixture codes are synthetic and never submitted to an authentication service. Live reports contain only booleans and allowlisted status; the real code was absent from activity logs, settings, staged changes and committed history.
-
-The release installer was exercised with a separate validation application ID, directory and shortcuts. Its exact bytes were tested through installation, launch, native authentication and removal. The working COG 1.0.0 installation and registration remain present; the validation installation was removed. No credential or browser profile was copied, moved, logged out or deleted.
-
-## Unverified functionality
-
-The installer is unsigned. No live model request, paid API-key replacement, second-Windows-user DPAPI test, standard-browser end-to-end login, SmartScreen reputation or exhaustive Windows patch-level matrix is claimed. Local status cannot guarantee future server authorization. Clipboard history or other apps may retain copied text. The optional COG-Mission-Device-Code-UX.md was not present; the supplied mission requirements and reference script were used.
+Failure coverage includes missing/mismatched tools, missing PATH, login and code expiration, ANSI output, browser absence, GitHub auth absence, vault denial, malformed settings, low disk, process/pipe timeouts, child lifetime, overlapping login, stale recovery previews, rollback, unknown code output and requested/effective permission mismatch. Exact file contents are required for write success; exit code zero alone is insufficient.

@@ -1,0 +1,91 @@
+{
+  "startedUtc": "2026-11-17T12:27:45.568686+00:00",
+  "completedUtc": "2026-11-17T12:31:45.811552+00:00",
+  "durationSeconds": 240,
+  "cogAndGuiHarnessAbsentForAllSamples": true,
+  "processSamples": 110,
+  "events": [
+    {
+      "utc": "2026-11-17T12:28:05.375728+00:00",
+      "file": "Preferences",
+      "changedKeys": [
+        "browser.app_window_placement.<app>.maximized",
+        "profile.content_settings.exceptions.site_engagement.<entry>.<entry>.last_modified",
+        "profile.content_settings.exceptions.site_engagement.<entry>.<entry>.setting.<entry>",
+        "profile.last_engagement_time"
+      ],
+      "cogRunning": false,
+      "valuesExported": false
+    },
+    {
+      "utc": "2026-11-17T12:30:09.985749+00:00",
+      "file": "Preferences",
+      "changedKeys": [
+        "in_product_help.session_last_active_time",
+        "profile.content_settings.exceptions.site_engagement.<entry>.<entry>.last_modified",
+        "profile.content_settings.exceptions.site_engagement.<entry>.<entry>.setting.<entry>",
+        "profile.last_engagement_time"
+      ],
+      "cogRunning": false,
+      "valuesExported": false
+    },
+    {
+      "utc": "2026-11-17T12:30:27.376784+00:00",
+      "file": "Local State",
+      "changedKeys": [
+        "profile.info_cache.<entry>.active_time",
+        "user_experience_metrics.stability.browser_last_live_timestamp"
+      ],
+      "cogRunning": false,
+      "valuesExported": false
+    },
+    {
+      "utc": "2026-11-17T12:30:36.107502+00:00",
+      "file": "Preferences",
+      "changedKeys": [
+        "profile.content_settings.exceptions.site_engagement.<entry>.<entry>.last_modified",
+        "profile.content_settings.exceptions.site_engagement.<entry>.<entry>.setting.<entry>",
+        "profile.last_engagement_time"
+      ],
+      "cogRunning": false,
+      "valuesExported": false
+    },
+    {
+      "utc": "2026-11-17T12:31:08.945006+00:00",
+      "file": "Local State",
+      "changedKeys": [
+        "password_manager.os_password_last_changed",
+        "session_id_generator_last_value",
+        "tab_stats.total_tab_count_max"
+      ],
+      "cogRunning": false,
+      "valuesExported": false
+    },
+    {
+      "utc": "2026-11-17T12:31:08.948822+00:00",
+      "file": "Preferences",
+      "changedKeys": [
+        "profile.content_settings.exceptions.site_engagement.<entry>.<entry>.last_modified",
+        "profile.content_settings.exceptions.site_engagement.<entry>.<entry>.setting.<entry>",
+        "profile.last_engagement_time"
+      ],
+      "cogRunning": false,
+      "valuesExported": false
+    },
+    {
+      "utc": "2026-11-17T12:31:35.106297+00:00",
+      "file": "Preferences",
+      "changedKeys": [
+        "profile.content_settings.exceptions.site_engagement.<entry>.<entry>.last_modified",
+        "profile.content_settings.exceptions.site_engagement.<entry>.<entry>.setting.<entry>",
+        "profile.last_engagement_time"
+      ],
+      "cogRunning": false,
+      "valuesExported": false
+    }
+  ],
+  "fileContentsOrValuesSaved": false,
+  "cookiesPasswordsRead": false,
+  "originalBaselineRetained": true,
+  "limitations": "Observation shows later changes only; original baseline had hashes, not key-level snapshots."
+}

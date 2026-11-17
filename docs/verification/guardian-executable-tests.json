@@ -1,0 +1,66 @@
+{
+  "dateUtc": "2026-11-17T12:24:35.8812061Z",
+  "version": "2.0.0",
+  "checks": [
+    {
+      "name": "Installed COG.exe creates native window from isolated profile",
+      "passed": true
+    },
+    {
+      "name": "Installed Home verifies existing ChatGPT connection",
+      "passed": true
+    },
+    {
+      "name": "Native navigation available: HOME",
+      "passed": true
+    },
+    {
+      "name": "Native navigation available: CODEX",
+      "passed": true
+    },
+    {
+      "name": "Native navigation available: AUTHENTICATION",
+      "passed": true
+    },
+    {
+      "name": "Native navigation available: GUARDIAN",
+      "passed": true
+    },
+    {
+      "name": "Native navigation available: RECOVERY",
+      "passed": true
+    },
+    {
+      "name": "Native navigation available: CREDENTIAL VAULT",
+      "passed": true
+    },
+    {
+      "name": "Native navigation available: GITHUB",
+      "passed": true
+    },
+    {
+      "name": "Native navigation available: SETTINGS",
+      "passed": true
+    },
+    {
+      "name": "Native navigation available: DIAGNOSTICS",
+      "passed": true
+    },
+    {
+      "name": "Beginner launch explains action before execution",
+      "passed": true
+    },
+    {
+      "name": "Installed GUI opens actual Codex in visible PowerShell",
+      "passed": true
+    },
+    {
+      "name": "Actual terminal uses normal sandbox and approvals",
+      "passed": true
+    },
+    {
+      "name": "Application responsive during interactive CLI session",
+      "passed": true
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "dateUtc": "2026-11-17T12:30:43.1902936Z",
+  "status": "OWNER-AUTHORIZED BETA",
+  "releaseTitle": "COG 2.0.0 Beta | Codex Guardian",
+  "releaseType": "prerelease",
+  "version": "2.0.0",
+  "acceptedUnresolvedBrowserHashMismatch": true,
+  "acceptedScope": "Only the unresolved Chromium Local State and Preferences hash mismatch. The failed comparison stays recorded; no attribution to COG or passing preservation result is invented.",
+  "source": "Human owner explicitly authorized publication of the current tested build as a beta in this engineering session.",
+  "otherMandatoryGatesRemainEnforced": true,
+  "credentialsOrBrowserFilesChangedToPass": false
+}

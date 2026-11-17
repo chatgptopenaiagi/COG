@@ -1,0 +1,22 @@
+{
+  "dateUtc": "2026-11-17T12:18:49.4536137Z",
+  "failures": 0,
+  "checks": [
+    {
+      "name": "aclDenied",
+      "passed": true
+    },
+    {
+      "name": "decryptDenied",
+      "passed": true
+    },
+    {
+      "name": "differentAccount",
+      "passed": true
+    },
+    {
+      "name": "ordinaryAccount",
+      "passed": true
+    }
+  ]
+}

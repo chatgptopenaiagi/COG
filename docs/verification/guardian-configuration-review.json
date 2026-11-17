@@ -1,0 +1,14 @@
+{
+  "dateUtc": "2026-11-17T11:54:28.6258601Z",
+  "status": "RESOLVED",
+  "changedFileTypes": [
+    "config.toml"
+  ],
+  "workingConfigurationChangedUtc": "2026-11-17T11:36:51Z",
+  "credentialsVaultSettingsShortcutsInstallationPreserved": true,
+  "currentConfigurationLeftUntouched": true,
+  "releaseBlocked": false,
+  "resolution": "Exact original SHA-256 reproduced by changing only the official Codex startup tooltip counter from 3 to 1 in memory. The COG-launched interactive terminal persisted its own presentation state; no COG recovery write or configuration damage. Current file left untouched; original mismatch retained.",
+  "investigation": "guardian-config-investigation.json",
+  "resolvedUtc": "2026-11-17T12:16:11.2452343Z"
+}

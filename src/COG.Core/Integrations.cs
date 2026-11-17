@@ -102,13 +102,14 @@ public static class Github
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException) { return ("Login required / unavailable", false); }
     }
-    public static async Task<GithubStatus> Check()
+    public static async Task<GithubStatus> Check(CancellationToken token = default)
     {
         var gitPath = Discovery.OnPath("git.exe").FirstOrDefault(); var ghPath = Discovery.OnPath("gh.exe").FirstOrDefault();
-        var git = gitPath is null ? new CommandResult(-1, "") : await Processes.Run(Processes.StartInfo(gitPath, "--version"));
-        var gh = ghPath is null ? new CommandResult(-1, "") : await Processes.Run(Processes.StartInfo(ghPath, "--version"));
-        var auth = ghPath is null ? new CommandResult(-1, "") : await Processes.Run(Processes.StartInfo(ghPath, "auth", "status", "--hostname", "github.com", "--json", "hosts", "--jq", "[.hosts[\"github.com\"][] | {active, login, state}]"));
+        var git = gitPath is null ? new CommandResult(-1, "") : await Processes.Run(Processes.StartInfo(gitPath, "--version"), 3, token);
+        var gh = ghPath is null ? new CommandResult(-1, "") : await Processes.Run(Processes.StartInfo(ghPath, "--version"), 3, token);
+        var auth = ghPath is null ? new CommandResult(-1, "") : await Processes.Run(Processes.StartInfo(ghPath, "auth", "status", "--hostname", "github.com", "--json", "hosts", "--jq", "[.hosts[\"github.com\"][] | {active, login, state}]"), 15, token);
         var parsed = ParseAuth(auth);
         return new(git.ExitCode == 0 ? Discovery.ParseVersion(git.Output).ToString() : "Missing", gh.ExitCode == 0 ? Discovery.ParseVersion(gh.Output).ToString() : "Missing", parsed.Account, parsed.Authenticated);
     }
 }
+
