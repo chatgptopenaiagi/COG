@@ -1,0 +1,48 @@
+{
+    "dateUtc":  "2026-11-17T10:21:00.7977735Z",
+    "version":  "1.1.0",
+    "result":  "AUTOMATED-VERIFIED",
+    "state":  "Signed in with ChatGPT. Verified by the official Codex CLI.",
+    "checks":  [
+                   {
+                       "name":  "Installed native dialog is visible and responsive",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Real current attempt shows nine alphanumeric characters without ANSI",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Native Copy Code copies the exact current value",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Real device code absent from activity.log",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Real device code absent from settings.json",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Real device code absent from committed Git history",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Real device code absent from staged changes",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Native dialog reports verified ChatGPT sign-in",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Successful native dialog clears temporary code",
+                       "passed":  true
+                   },
+                   {
+                       "name":  "Successful native dialog disables Copy Code",
+                       "passed":  true
+                   }
+               ]
+}

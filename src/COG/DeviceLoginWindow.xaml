@@ -1,0 +1,23 @@
+<Window x:Class="Cog.DeviceLoginWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="COG — Sign in with ChatGPT" Width="680" Height="580" MinWidth="600" MinHeight="530" WindowStartupLocation="CenterOwner" AutomationProperties.AutomationId="DeviceLoginWindow">
+ <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="32">
+  <TextBlock Text="Sign in with ChatGPT" Style="{StaticResource Heading}"/>
+  <TextBlock Text="Use the new code below in Ungoogled Chromium. This code belongs only to this login attempt." Foreground="#58707D" Margin="0,0,0,22"/>
+  <Border Style="{StaticResource Card}" Background="#132F3E"><StackPanel>
+   <TextBlock Text="YOUR DEVICE CODE" Foreground="#B0C9D2" FontSize="12" HorizontalAlignment="Center"/>
+   <TextBlock x:Name="CodeText" Text="—" FontFamily="Consolas" FontSize="48" FontWeight="Bold" Foreground="#65DBCC" HorizontalAlignment="Center" Margin="0,12" AutomationProperties.AutomationId="DeviceCode"/>
+   <TextBlock x:Name="ExpiryText" Foreground="White" HorizontalAlignment="Center"/>
+  </StackPanel></Border>
+  <WrapPanel><Button x:Name="CopyButton" Content="Copy Code" Style="{StaticResource Primary}" IsEnabled="False" Click="CopyCode" AutomationProperties.AutomationId="CopyDeviceCode"/>
+   <Button x:Name="BrowserButton" Content="Open Authorization Page" IsEnabled="False" Click="OpenBrowser" AutomationProperties.AutomationId="OpenAuthorizationPage"/>
+  </WrapPanel>
+  <TextBlock x:Name="StateText" Text="Checking this Codex home…" FontWeight="SemiBold" Margin="0,4,0,10" AutomationProperties.AutomationId="DeviceLoginState"/>
+  <TextBlock x:Name="ClipboardText" Foreground="#58707D" Margin="0,0,0,12"/>
+  <TextBlock Text="Codex home for this attempt" FontSize="12" Foreground="#58707D"/>
+  <TextBlock x:Name="HomeText" FontFamily="Consolas" FontSize="12" Margin="0,4,0,18"/>
+  <WrapPanel><Button x:Name="TerminalButton" Content="Show PowerShell Terminal" Click="ShowTerminal" AutomationProperties.AutomationId="ShowDeviceTerminal"/>
+   <Button x:Name="CancelButton" Content="Cancel Login" Click="CancelLogin" AutomationProperties.AutomationId="CancelDeviceLogin"/>
+   <Button x:Name="CloseButton" Content="Close" Click="CloseDialog" Visibility="Collapsed"/>
+  </WrapPanel>
+ </StackPanel></ScrollViewer>
+</Window>

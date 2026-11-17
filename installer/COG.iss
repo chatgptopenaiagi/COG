@@ -1,6 +1,6 @@
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 [Setup]
-AppId={{7753BE22-A4DA-4C3F-A471-2D6DC2B984F3}
+AppId={code:ApplicationId}
 AppName=COG
 AppVersion={#MyAppVersion}
 AppPublisher=COG contributors
@@ -8,12 +8,13 @@ AppPublisherURL=https://github.com/chatgptopenaiagi/COG
 DefaultDirName={localappdata}\Programs\COG
 DefaultGroupName=COG
 DisableProgramGroupPage=yes
+UsePreviousLanguage=no
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.22000
 OutputDir=..\artifacts\release
-OutputBaseFilename=COG-Setup
+OutputBaseFilename=COG-Setup-1.1.0-win-x64
 SetupIconFile=..\src\COG\cog.ico
 UninstallDisplayIcon={app}\COG.exe
 VersionInfoVersion={#MyAppVersion}
@@ -23,10 +24,45 @@ WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
 [Files]
-Source: "..\artifacts\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\artifacts\publish-1.1.0\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
-Name: "{autoprograms}\COG"; Filename: "{app}\COG.exe"
-Name: "{autodesktop}\COG"; Filename: "{app}\COG.exe"
+Name: "{autoprograms}\{code:ShortcutName}"; Filename: "{app}\COG.exe"
+Name: "{autodesktop}\{code:ShortcutName}"; Filename: "{app}\COG.exe"
 [Run]
 Filename: "{app}\COG.exe"; Description: "Open COG"; Flags: nowait postinstall skipifsilent
 ; Intentionally no UninstallDelete: user-owned Codex homes, vault and browser profile are retained.
+
+[Code]
+function ValidationId: String;
+begin
+  Result := ExpandConstant('{param:COGVALIDATION|}');
+end;
+
+function ApplicationId(Param: String): String;
+begin
+  Result := '{7753BE22-A4DA-4C3F-A471-2D6DC2B984F3}';
+  if ValidationId <> '' then Result := Result + '-validation-' + ValidationId;
+end;
+
+function ShortcutName(Param: String): String;
+begin
+  Result := 'COG';
+  if ValidationId <> '' then Result := 'COG Validation ' + ValidationId;
+end;
+
+function InitializeSetup: Boolean;
+var
+  Id, Target, Expected: String;
+  I: Integer;
+begin
+  Result := True;
+  Id := ValidationId;
+  if Id = '' then Exit;
+  Result := Length(Id) = 32;
+  for I := 1 to Length(Id) do
+    if Pos(Id[I], '0123456789abcdef') = 0 then Result := False;
+  Expected := ExpandConstant('{localappdata}\COG-Validation\') + Id;
+  Target := ExpandConstant('{param:DIR|}');
+  Result := Result and (CompareText(Target, Expected) = 0);
+  if not Result then MsgBox('Validation setup requires a unique ID and its separate COG-Validation directory.', mbError, MB_OK);
+end;

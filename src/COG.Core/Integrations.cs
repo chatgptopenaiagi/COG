@@ -41,7 +41,7 @@ public static class Browser
         info.CreateNoWindow = false; return info;
     }
 }
-public sealed class LoginCoordinator : IDisposable
+public sealed partial class LoginCoordinator : IDisposable
 {
     private Process? current;
     private CancellationTokenSource? timeout;
@@ -81,7 +81,8 @@ public sealed class LoginCoordinator : IDisposable
         }
         finally { Cancel(); current?.Dispose(); current = null; timeout?.Dispose(); timeout = null; Interlocked.Exchange(ref active, 0); }
     }
-    public void Cancel() { if (current is { HasExited: false }) { try { current.Kill(true); } catch (InvalidOperationException) { } } }
+    private void KillCurrent() { try { if (current is { HasExited: false }) current.Kill(true); } catch (InvalidOperationException) { } }
+    public void Cancel() { userCancelled = true; timeout?.Cancel(); KillCurrent(); }
     public void Dispose() { timeout?.Cancel(); Cancel(); }
 }
 public sealed record GithubStatus(string GitVersion, string GhVersion, string Account, bool Authenticated);

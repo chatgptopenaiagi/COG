@@ -2,7 +2,7 @@
 
 ## Components
 
-`src/COG` is a WPF desktop application targeting .NET 10 on Windows. `src/COG.Core` owns discovery, process execution, login coordination, status parsing, storage, and GitHub status. `tests/COG.Tests` is a dependency-free executable verification suite. PowerShell scripts provide build, GUI automation, and installation verification. Inno Setup creates a self-contained x64 installer.
+`src/COG` is a WPF desktop application targeting .NET 10 on Windows, built with SDK 11.0.100. `src/COG.Core` owns discovery, process execution, login coordination, streaming ANSI/code parsing, the native console viewer, status parsing, storage and GitHub status. `tests/COG.Tests` and `tests/COG.UiTests` verify core behavior and the real native dialog, including the installed assemblies. PowerShell scripts are engineering tooling; end-user authentication requires none of the repair/development scripts. Inno Setup creates the self-contained x64 installer.
 
 The window has Home, Credential vault, Browser & settings, Diagnostics, and Activity views. Long-running subprocess checks are asynchronous. A dispatcher timer checks authentication every 120 seconds by default, configurable from 30 to 3600 seconds. Overlapping refreshes are skipped, and monitoring pauses during a COG login.
 
@@ -16,7 +16,9 @@ Discovery checks PATH, Program Files PowerShell installations, common npm native
 
 ## Authentication boundary
 
-The official CLI owns OAuth, its localhost callback, code exchanges, credential persistence, and refresh. COG neither implements these protocols nor reads authentication files. Browser login opens a visible official CLI terminal. No login output is captured by COG. The device-flow browser opens a fixed public URL; the one-time device code remains in the CLI's UI.
+The official CLI owns OAuth, localhost callbacks, code exchanges, credential persistence and refresh. COG neither implements these protocols nor reads authentication files. Standard browser login opens a visible official CLI terminal. Native device login drains stdout/stderr, strips ANSI sequences, detects only the current code and expiry, and discards arbitrary output. The code is displayed in WPF and optionally a native console viewer over a current-user-only named pipe. The device browser opens a fixed official URL through selected Chromium.
+
+The device coordinator snapshots the home and executable paths. Login and verification use that same context. Success requires a successful login exit and ChatGPT status from the official CLI. Already-authenticated homes skip new authorization. Cancellation, deadline, reported expiry, verification failure and retry have separate outcomes. Display/clipboard state is cleared when the attempt ends.
 
 The standard flow checks Windows' documented `AssocQueryString` HTTPS association. It fails closed unless the executable equals the selected Chromium. Device flow uses `--device-auth` and a separate browser profile. The inspected Codex implementation sets browser auto-opening off for that flow, including its fallback. COG does not rely on the Windows-unsupported `BROWSER` variable.
 
@@ -36,4 +38,4 @@ COG directories have inheritance disabled and grant access to the current Window
 - [Official Codex login server](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/login/src/server.rs)
 - [Windows browser resolution in webbrowser-rs](https://github.com/amodm/webbrowser-rs/blob/master/src/windows.rs)
 
-The release candidate was checked against Codex CLI 0.169.0. Changes to upstream status text or browser behavior require compatibility revalidation. Unknown status text is reported as an error.
+Release 1.1.0 was checked against Codex CLI 0.169.0. Upstream output/browser changes require compatibility revalidation. Unknown status text is reported as an error.

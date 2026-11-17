@@ -1,0 +1,154 @@
+{
+  "dateUtc": "2026-11-17T10:15:32.9995824+00:00",
+  "failures": 0,
+  "checks": [
+    {
+      "name": "GUI tests execute the installed COG assemblies",
+      "passed": true
+    },
+    {
+      "name": "Native dialog shows clean nine-character code: success",
+      "passed": true
+    },
+    {
+      "name": "Dialog exposes authorization control: success",
+      "passed": true
+    },
+    {
+      "name": "Copy Code copies exact displayed value: success",
+      "passed": true
+    },
+    {
+      "name": "PowerShell terminal shows sanitized code from native COG executable",
+      "passed": true
+    },
+    {
+      "name": "Native dialog completion state: success",
+      "passed": true
+    },
+    {
+      "name": "Completed dialog clears code and disables copying: success",
+      "passed": true
+    },
+    {
+      "name": "Finished attempt clears owned clipboard: success",
+      "passed": true
+    },
+    {
+      "name": "Native dialog shows clean nine-character code: cancel",
+      "passed": true
+    },
+    {
+      "name": "Dialog exposes authorization control: cancel",
+      "passed": true
+    },
+    {
+      "name": "Copy Code copies exact displayed value: cancel",
+      "passed": true
+    },
+    {
+      "name": "Native dialog completion state: cancel",
+      "passed": true
+    },
+    {
+      "name": "Completed dialog clears code and disables copying: cancel",
+      "passed": true
+    },
+    {
+      "name": "Cancellation preserves newer user clipboard contents",
+      "passed": true
+    },
+    {
+      "name": "Native dialog shows clean nine-character code: expire",
+      "passed": true
+    },
+    {
+      "name": "Dialog exposes authorization control: expire",
+      "passed": true
+    },
+    {
+      "name": "Copy Code copies exact displayed value: expire",
+      "passed": true
+    },
+    {
+      "name": "Native dialog completion state: expire",
+      "passed": true
+    },
+    {
+      "name": "Completed dialog clears code and disables copying: expire",
+      "passed": true
+    },
+    {
+      "name": "Finished attempt clears owned clipboard: expire",
+      "passed": true
+    },
+    {
+      "name": "Native dialog shows clean nine-character code: fail",
+      "passed": true
+    },
+    {
+      "name": "Dialog exposes authorization control: fail",
+      "passed": true
+    },
+    {
+      "name": "Copy Code copies exact displayed value: fail",
+      "passed": true
+    },
+    {
+      "name": "Native dialog completion state: fail",
+      "passed": true
+    },
+    {
+      "name": "Completed dialog clears code and disables copying: fail",
+      "passed": true
+    },
+    {
+      "name": "Finished attempt clears owned clipboard: fail",
+      "passed": true
+    },
+    {
+      "name": "Native dialog shows clean nine-character code: retry",
+      "passed": true
+    },
+    {
+      "name": "Dialog exposes authorization control: retry",
+      "passed": true
+    },
+    {
+      "name": "Copy Code copies exact displayed value: retry",
+      "passed": true
+    },
+    {
+      "name": "Native dialog completion state: retry",
+      "passed": true
+    },
+    {
+      "name": "Completed dialog clears code and disables copying: retry",
+      "passed": true
+    },
+    {
+      "name": "Finished attempt clears owned clipboard: retry",
+      "passed": true
+    },
+    {
+      "name": "Native dialog completion state: already",
+      "passed": true
+    },
+    {
+      "name": "Completed dialog clears code and disables copying: already",
+      "passed": true
+    },
+    {
+      "name": "Finished attempt clears owned clipboard: already",
+      "passed": true
+    },
+    {
+      "name": "Temporary code absent from activity.log",
+      "passed": true
+    },
+    {
+      "name": "Temporary code absent from settings.json",
+      "passed": true
+    }
+  ]
+}

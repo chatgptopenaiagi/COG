@@ -102,6 +102,7 @@ try
     Check("Only one login attempt", duplicateBlocked);
     Check("API key uses standard input", await first == 0);
     Check("Login gate released", !coordinator.IsActive);
+    await DeviceLoginTests.Run(root, shell.Path, Check);
 }
 catch (Exception ex) { Check("Unexpected " + ex.GetType().Name, false); }
 var report = new { dateUtc = DateTimeOffset.UtcNow, failures, results };

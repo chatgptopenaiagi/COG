@@ -1,0 +1,105 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Threading;
+
+namespace Cog;
+
+public partial class DeviceLoginWindow : Window
+{
+    private readonly LoginCoordinator coordinator;
+    private readonly Settings settings;
+    private readonly bool fileCredentials;
+    private readonly CancellationTokenSource closed = new();
+    private readonly DispatcherTimer countdown = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer clipboardTimer = new() { Interval = TimeSpan.FromSeconds(30) };
+    private readonly TemporaryCodeClipboard clipboard = new(() => Clipboard.ContainsText() ? Clipboard.GetText() : null, Clipboard.SetText, Clipboard.Clear);
+    private DeviceCodeTerminal? terminal;
+    private DeviceLoginUpdate current = new(DeviceLoginState.Checking);
+    private bool finished;
+    private bool isClosed;
+    private readonly TaskCompletionSource<DeviceLoginResult?> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public Task<DeviceLoginResult?> Completion => completion.Task;
+    public DeviceLoginResult? Result { get; private set; }
+    public DeviceLoginWindow(Settings settings, LoginCoordinator coordinator, bool fileCredentials = false)
+    {
+        InitializeComponent(); this.settings = settings; this.coordinator = coordinator; this.fileCredentials = fileCredentials;
+        HomeText.Text = settings.CodexHome;
+        Loaded += async (_, _) => await Run();
+        countdown.Tick += (_, _) => Tick();
+        clipboardTimer.Tick += (_, _) => ClearClipboard();
+        Closing += (_, _) => { isClosed = true; closed.Cancel(); coordinator.Cancel(); Cleanup(); };
+    }
+    private async Task Run()
+    {
+        countdown.Start();
+        try
+        {
+            Result = await coordinator.StartDevice(settings, new Progress<DeviceLoginUpdate>(Apply), fileCredentials, closed.Token);
+            if (!isClosed) Apply(new(Result.State));
+        }
+        catch { if (!isClosed) Apply(new(DeviceLoginState.Failed)); }
+        finally { completion.TrySetResult(Result); }
+    }
+    private void Apply(DeviceLoginUpdate update)
+    {
+        if (isClosed || finished) return;
+        current = update;
+        bool hasCode = update.State == DeviceLoginState.AwaitingAuthorization && DeviceOutputParser.IsCode(update.Code);
+        CodeText.Text = hasCode ? update.Code : "—";
+        CopyButton.IsEnabled = BrowserButton.IsEnabled = hasCode;
+        if (!hasCode) { ClearClipboard(); ExpiryText.Text = ""; }
+        StateText.Text = update.State switch
+        {
+            DeviceLoginState.Checking => "Checking this Codex home…",
+            DeviceLoginState.Starting => "Requesting a new code from the official Codex CLI…",
+            DeviceLoginState.AwaitingAuthorization => "Waiting for you to authorize in Ungoogled Chromium.",
+            DeviceLoginState.Verifying => "Verifying login in this same Codex home…",
+            DeviceLoginState.Succeeded => "Signed in with ChatGPT. Verified by the official Codex CLI.",
+            DeviceLoginState.AlreadyAuthenticated => "This Codex home is already signed in with ChatGPT. No new login was started.",
+            DeviceLoginState.Cancelled => "Login cancelled. Start a new attempt when you are ready.",
+            DeviceLoginState.Expired => "This code expired. Close this dialog and start a new login.",
+            _ => "Login could not be verified. Check connectivity and device-login permission, then start a new attempt."
+        };
+        terminal?.Update(update);
+        finished = update.State is DeviceLoginState.Succeeded or DeviceLoginState.AlreadyAuthenticated or DeviceLoginState.Cancelled or DeviceLoginState.Expired or DeviceLoginState.Failed;
+        if (finished)
+        {
+            countdown.Stop(); CancelButton.IsEnabled = false; TerminalButton.IsEnabled = false; CloseButton.Visibility = Visibility.Visible;
+            terminal?.Dispose(); terminal = null;
+        }
+        else Tick();
+    }
+    private void Tick()
+    {
+        if (current.ExpiresAt is not { } until || current.Code is null) return;
+        var left = until - DateTimeOffset.UtcNow;
+        ExpiryText.Text = left > TimeSpan.Zero ? $"Expires in {Math.Ceiling(left.TotalSeconds / 60):0} minute(s)" : "Code expired";
+        if (left <= TimeSpan.Zero) { CodeText.Text = "—"; CopyButton.IsEnabled = BrowserButton.IsEnabled = false; ClearClipboard(); }
+    }
+    private void CopyCode(object sender, RoutedEventArgs e)
+    {
+        if (current.Code is not { } code || current.ExpiresAt <= DateTimeOffset.UtcNow || finished) return;
+        try { clipboard.Copy(code); clipboardTimer.Start(); ClipboardText.Text = "Code copied. Paste it into the authorization page. Clipboard clears after 30 seconds if unchanged."; }
+        catch { ClipboardText.Text = "Clipboard is busy. Try Copy Code again."; }
+    }
+    private void ClearClipboard() { try { clipboard.Clear(); } catch { } clipboardTimer.Stop(); ClipboardText.Text = ""; }
+    private void OpenBrowser(object sender, RoutedEventArgs e)
+    {
+        if (finished || current.Code is null || current.ExpiresAt <= DateTimeOffset.UtcNow) return;
+        try { Process.Start(Browser.DeviceBrowser(settings, fileCredentials ? System.IO.Path.Combine(settings.CodexHome, "cog-browser") : LocalData.Root))?.Dispose(); }
+        catch { ClipboardText.Text = "Unable to open the selected Ungoogled Chromium. Check Browser & settings."; }
+    }
+    private void ShowTerminal(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            terminal ??= new(settings.PowerShellPath, System.IO.Path.ChangeExtension(typeof(DeviceLoginWindow).Assembly.Location, ".exe"));
+            terminal.Update(current);
+            TerminalButton.IsEnabled = false;
+        }
+        catch { ClipboardText.Text = "The terminal could not open. You can continue with the code shown here."; }
+    }
+    private void CancelLogin(object sender, RoutedEventArgs e) { coordinator.Cancel(); ClearClipboard(); CodeText.Text = "—"; CopyButton.IsEnabled = BrowserButton.IsEnabled = false; }
+    private void CloseDialog(object sender, RoutedEventArgs e) => Close();
+    private void Cleanup() { countdown.Stop(); ClearClipboard(); CodeText.Text = "—"; current = new(DeviceLoginState.Cancelled); terminal?.Dispose(); terminal = null; }
+}

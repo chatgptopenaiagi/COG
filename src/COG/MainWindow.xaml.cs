@@ -115,7 +115,18 @@ public partial class MainWindow : Window
         if (!device && !Browser.CanStandardLogin(settings)) { Error("Windows HTTPS default does not match the selected Chromium. Choose isolated device authorization, or change the default browser yourself in Windows Settings."); return; }
         if (!Confirm("Start official Codex login for the selected Codex home? This may replace its current authentication. Complete authorization interactively; COG will never ask for your ChatGPT password.")) return;
         LoginButton.IsEnabled = false; monitor.Stop();
-        try { Event(Activity.LoginStarted, "Complete sign-in in Chromium; the official terminal shows any device code. Login expires after 10 minutes."); await login.Start(settings, device); Event(Activity.LoginFinished, "Login process ended; verifying official status."); }
+        try
+        {
+            Event(Activity.LoginStarted, "Complete sign-in in the COG dialog and Ungoogled Chromium.");
+            if (device)
+            {
+                var dialog = new DeviceLoginWindow(settings, login) { Owner = this };
+                dialog.ShowDialog();
+                await dialog.Completion;
+            }
+            else await login.Start(settings, false);
+            Event(Activity.LoginFinished, "Login process ended; verifying official status.");
+        }
         catch { Error("Login could not start. Verify the browser path and Codex installation."); }
         finally { LoginButton.IsEnabled = true; await Refresh(false); }
     }

@@ -1,0 +1,31 @@
+{
+  "dateUtc": "2026-11-17T10:28:07.4527372Z",
+  "version": "1.1.0",
+  "referenceScript": {
+    "status": "USER-CONFIRMED",
+    "result": "SUCCESSFUL",
+    "source": "Operator explicitly confirmed the clean Codex device-login PowerShell script worked."
+  },
+  "browserAuthorization": {
+    "status": "USER-CONFIRMED",
+    "result": "SUCCESSFUL",
+    "source": "Operator reported the official Signed in to Codex confirmation during the installed native COG test."
+  },
+  "nativeAuthentication": {
+    "status": "AUTOMATED-VERIFIED",
+    "sameHomeVerified": true,
+    "credentialStore": "file",
+    "cliState": "ChatGpt",
+    "statusExitCode": 0,
+    "nativeDialogVerified": true,
+    "modelRequestTested": false
+  },
+  "preservation": {
+    "existingCredentialsSettingsVaultInstallationUnchanged": true,
+    "originalHomeStillAuthenticated": true,
+    "credentialsCopied": false,
+    "credentialsMoved": false,
+    "logoutPerformed": false,
+    "existingBrowserProfileUsed": false
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "dateUtc": "2026-11-17T10:28:08.5183403Z",
+  "version": "1.1.0",
+  "sdk": "11.0.100",
+  "target": "net10.0-windows",
+  "setupSha256": "f079f86b3a71a8cb4080ae61dc646e3d5a37ba441cdafdb10bc437001f9add55",
+  "payloadFileCount": 400,
+  "checks": [
+    {
+      "name": "Final installer matches installation-test checksum",
+      "passed": true
+    },
+    {
+      "name": "Installer alias COG-Setup.exe is identical",
+      "passed": true
+    },
+    {
+      "name": "Payload contains only application and runtime files",
+      "passed": true
+    },
+    {
+      "name": "Self-contained target remains .NET 10",
+      "passed": true
+    },
+    {
+      "name": "Build SDK is installed .NET 11",
+      "passed": true
+    },
+    {
+      "name": "Executable version is 1.1.0",
+      "passed": true
+    },
+    {
+      "name": "Installed core regression used the packaged core assembly",
+      "passed": true
+    },
+    {
+      "name": "No external authentication repair script is packaged",
+      "passed": true
+    },
+    {
+      "name": "Source documentation and reports contain no NUL corruption",
+      "passed": true
+    }
+  ]
+}

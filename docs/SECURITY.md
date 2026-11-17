@@ -12,7 +12,7 @@ Managed strings temporarily hold secrets during entry, decryption, reveal, copy,
 
 - ChatGPT authentication uses official Codex browser/device authorization only.
 - COG never asks for the ChatGPT password or automates password entry.
-- COG never reads browser cookies, existing profiles, OAuth tokens, or authorization codes.
+- COG never reads browser cookies, existing profiles or OAuth tokens. In 1.1.0 it parses the current temporary device code from official CLI output solely for native display and explicit clipboard copying.
 - COG never reads or writes Codex `auth.json`; the official CLI may change its credentials only after an explicit login confirmation.
 - An OpenAI API key is transferred only to the selected Codex process via standard input after confirmation. It is never in a command line, settings file, or log. Subprocess output for that operation is drained and discarded.
 - GitHub status uses `gh --version` and `gh auth status`; only account identity and status are retained. Tokens are not imported into the vault or logged.
@@ -34,5 +34,7 @@ Uninstall retains the user's vault, browser profile, settings, and Codex credent
 ## Release controls
 
 The repository excludes build directories, vault files, `auth.json`, browser profiles, environment files and private signing keys. The publication audit reads immutable staged Git blobs and every committed tree for secret patterns and prohibited paths. Cleaning a working file or a later commit cannot hide a forbidden staged or historical value. Synthetic regression fixtures are created only in a temporary, disconnected repository and are removed after testing. Only the self-contained publish directory is packaged, not user data. This release is unsigned; no signing certificate was available. Windows may display a publisher/reputation warning. Verify the provided SHA-256 and do not bypass organizational policy.
+
+Native device codes are never written to logs, settings, vault, temporary scripts or command arguments. The optional terminal receives allowlisted state and the code over a random, current-user-only named pipe. Output parsing is bounded; arbitrary CLI output is discarded. Codes and clipboard ownership are cleared on completion/cancellation/expiry. Clipboard history and managed-memory limitations still apply. The real installed-flow test checked that its temporary code was absent from activity logs, settings, staged changes and Git history; only sanitized booleans were saved.
 
 Mission 03 retains the original Codex home, COG settings, installed files and browser profile. Fresh authorization runs in the pre-existing isolated test home with `cli_auth_credentials_store="file"`, also used by its status probe, so the test cannot silently replace credentials through a shared keyring. A new Chromium profile is used. Private local preservation baselines contain only paths, existence flags and integrity hashes; no credential contents are copied. Public evidence contains only equality results and sanitized status. Human-confirmed application acceptance and automatically verified isolated status are separate required fields in the publication gate.

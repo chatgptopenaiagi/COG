@@ -1,47 +1,27 @@
-# Build and installation
+# Build and verify COG 1.1.0
 
-## Toolchain
+Use Windows x64, .NET SDK 11.0.100, PowerShell 7.7+ and Inno Setup 7.1.1. global.json pins the SDK patch family. Projects retain net10.0-windows; self-contained publication includes the .NET 10 runtime. There are no third-party application NuGet packages.
 
-Use Windows 11 x64, .NET SDK 10.0.404, PowerShell 7.7+, and Inno Setup 7.1.1 (or a compatible compiler). `global.json` pins the .NET SDK patch family. No third-party application NuGet packages are needed; .NET targeting/runtime packs may be restored from NuGet for self-contained publication.
+Run pwsh -NoProfile -File scripts/build.ps1, supplying -Iscc with the installed compiler path if needed. This runs core, publication-audit and native GUI tests; publishes artifacts/publish-1.1.0; and builds COG-Setup-1.1.0-win-x64.exe, the identical COG-Setup.exe alias, and SHA256SUMS-1.1.0.txt. Authentication repair scripts are not packaged.
 
-Run from the repository:
+## Isolated installer validation
 
-```powershell
-pwsh -NoProfile -File scripts/build.ps1 -Iscc 'C:\path\to\Inno Setup\ISCC.exe'
-```
+Run scripts/device-ux-install-test.ps1 -Action Install, then the installed GUI/core suites and operator-completed native authorization. Finish with -Action Uninstall.
 
-The script runs core verification, publishes a self-contained `win-x64` app, compiles `artifacts\release\COG-Setup.exe`, and writes `SHA256SUMS.txt`. Core integration checks require the supported local dependencies and an authenticated GitHub CLI session. They never submit a model request or use a real API key.
+The wrapper uses a unique /COGVALIDATION identifier and its required LOCALAPPDATA/COG-Validation directory. The actual installer uses a distinct application ID and shortcut names in this mode; ordinary setup retains COG's established identity. Private baselines store paths and integrity hashes only. Public reports expose equality results. The working installation, shortcuts, registration, settings, vault and authentication remain unchanged.
 
-For isolated compilation without local integration prerequisites:
+The historical installer-smoke.ps1 uses the ordinary application ID and shortcuts. Do not run it over a working installation.
 
-```powershell
-dotnet build src/COG/COG.csproj -c Release
-```
+COG.UiTests --installed <validation-directory> <report> loads the installed assemblies and exercises their real WPF dialog and native console viewer. The core runner is rerun with the installed core assembly. The normal installed executable is separately tested through Windows UI Automation.
 
-GUI automation uses Windows PowerShell only as the test host for UIAutomation assemblies. All application Codex launches still use PowerShell 7.7+.
+## Native acceptance and release
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/gui-smoke.ps1 -Terminal
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/installer-smoke.ps1
-```
+scripts/device-ux-live-ui.ps1 starts and inspects the installed native dialog in a fresh isolated home. It invokes Copy Code and Open Authorization Page, recording only sanitized booleans/status. The human completes browser approval. scripts/device-ux-verify-auth.ps1 independently verifies official CLI status in that identical home/storage context and checks preservation of the original environment. No credentials are imported or copied.
 
-The GUI smoke test expects an existing ChatGPT-authenticated Codex home. The installer test uses a fresh `artifacts\install-test` directory, verifies shortcuts, installed GUI and real Codex launch, then uninstalls. It compares existing Codex authentication/configuration file hashes in memory and reports only equality. Do not run it over an existing COG installation: it uses the same application ID and shortcuts. Inspect any prior test directory before rerunning.
+Run scripts/verify-release.ps1, stage intended source/documentation/evidence, and run scripts/audit-publication.ps1. scripts/publish.ps1 -CheckOnly requires successful native acceptance, all final reports, preserved working authentication, matching installer integrity and completed uninstallation. It verifies the authenticated GitHub owner.
 
-## Manual acceptance before release
+Commit verified source/reports, then run scripts/publish.ps1. It creates or reuses only public chatgptopenaiagi/COG, pushes without force and publishes v1.1.0 with installer, source archive and checksums. Private artifacts and authentication data are never uploaded as source.
 
-1. Launch COG. Choose the known Ungoogled Chromium build and save settings.
-2. Set Active Codex home to a new, empty absolute directory outside the repository; save and verify `CODEX LOGIN REQUIRED`.
-3. Select isolated device authorization. Click LOGIN WITH CHATGPT and confirm. Read the code in the official terminal and complete browser login yourself. Check that COG reports ChatGPT authentication after the process ends.
-4. Check cancellation and retry. Do not share screenshots containing codes or account details.
-5. Standard browser flow can be tested separately only when the selected Chromium is the Windows HTTPS default. COG does not change this automatically.
-6. Restore the original Codex home in settings. Keep the test home's credentials private; do not add them to Git.
+## Installation and rollback
 
-Record human observations separately from automatic status checks in TEST-RESULTS.md and `docs/verification/auth-acceptance.json`. An isolated home's lack of credentials is not evidence against an existing working home. The committed release gate requires the separate fresh-login test.
-
-For Mission 03, `scripts/mission03-auth.ps1` resumes the previously prepared isolated test home without changing COG settings. `-Action Start` launches the official device flow once, with file storage confined to that home and a new Chromium profile; `-Action Status` checks the identical home and records only sanitized status and preservation results. It never copies credentials. Local session paths and integrity hashes remain under ignored `artifacts/`.
-
-Before publication, rerun the regression executable using the packaged `COG.Core.dll`, the publication-audit tests and the installed GUI test. Run `scripts/verify-release.ps1` to verify the retained installer hash and payload, then `scripts/publish.ps1 -CheckOnly`. Commit the verified source and reports before running `scripts/publish.ps1`. It checks both acceptance evidence types, existing GitHub owner authentication, all reports and installer integrity before any public write. It creates or reuses only the public `chatgptopenaiagi/COG`, pushes without force, and publishes the installer, source archive and checksum manifest.
-
-## Installer behavior
-
-Run the setup EXE for an interactive installation, or use Inno Setup's `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART` for deployment. Installation is per-user and does not install prerequisites, browsers or the Microsoft Store. Use Windows Installed Apps or the installed `unins000.exe` to remove COG. User data is retained.
+Ordinary setup installs per-user to LOCALAPPDATA/Programs/COG with Desktop/Start menu shortcuts and an uninstaller, without elevation. Uninstall retains settings, vault, browser profile and Codex home. Final validation preserved working 1.0.0; install 1.1.0 explicitly when ready to upgrade. The original installer remains in artifacts/rollback-1.0.0. Restore application binaries only for rollback; never replace Codex credentials.

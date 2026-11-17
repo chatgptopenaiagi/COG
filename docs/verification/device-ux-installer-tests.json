@@ -1,0 +1,73 @@
+{
+  "dateUtc": "2026-11-17T10:22:06.4284342Z",
+  "version": "1.1.0",
+  "setupSha256": "F079F86B3A71A8CB4080AE61DC646E3D5A37BA441CDAFDB10BC437001F9ADD55",
+  "validationMode": true,
+  "installed": false,
+  "checks": [
+    {
+      "name": "Isolated installer exits successfully",
+      "passed": true
+    },
+    {
+      "name": "Test installer matches the recorded SHA-256",
+      "passed": true
+    },
+    {
+      "name": "Installed native executable exists",
+      "passed": true
+    },
+    {
+      "name": "Installed native executable version is 1.1.0",
+      "passed": true
+    },
+    {
+      "name": "Isolated shortcut created without replacing COG shortcut",
+      "passed": true
+    },
+    {
+      "name": "Isolated shortcut created without replacing COG shortcut",
+      "passed": true
+    },
+    {
+      "name": "Every installed payload file matches the compiled publish payload",
+      "passed": true
+    },
+    {
+      "name": "No external authentication repair script packaged",
+      "passed": true
+    },
+    {
+      "name": "Self-contained application retains .NET 10 runtime target",
+      "passed": true
+    },
+    {
+      "name": "Existing credentials settings vault shortcuts and working installation unchanged",
+      "passed": true
+    },
+    {
+      "name": "Test installer matches the recorded SHA-256",
+      "passed": true
+    },
+    {
+      "name": "Isolated uninstaller exits successfully",
+      "passed": true
+    },
+    {
+      "name": "Validation application removed",
+      "passed": true
+    },
+    {
+      "name": "Only validation shortcut removed",
+      "passed": true
+    },
+    {
+      "name": "Only validation shortcut removed",
+      "passed": true
+    },
+    {
+      "name": "Existing credentials settings vault shortcuts and working installation unchanged",
+      "passed": true
+    }
+  ]
+}

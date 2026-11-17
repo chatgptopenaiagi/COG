@@ -1,11 +1,11 @@
-# COG 1.0.0 — release candidate
+# COG 1.1.0
 
-Initial Windows x64 desktop application with native WPF navigation, official Codex CLI discovery, PowerShell 7.7+ validation, bounded authentication monitoring, two official interactive login modes, an encrypted DPAPI vault, GitHub CLI status, and an Inno Setup installer.
+Device login is built into the Windows executable: a large ANSI-free code, Copy Code, Open Authorization Page in selected Ungoogled Chromium, and a visible PowerShell 7.7+ clean-code terminal. No external authentication repair script is required or included.
 
-Full access is explicit and retains on-request approvals. API-key login uses standard input. Uninstall preserves user-owned credentials and configuration.
+The native flow recognizes existing authentication, prevents overlapping attempts, handles cancellation/expiry/failure/retry, and verifies official CLI status in the same Codex home. Temporary codes are cleared from the UI and COG-owned clipboard and excluded from application logs/configuration. Existing vault and authentication behavior remain intact.
 
-The owner personally logged in through the COG Windows application and successfully used it: **USER-CONFIRMED SUCCESSFUL**. This is human acceptance evidence. Separate isolated-home authentication is **NOT YET VERIFIED** and remains the mandatory publication gate. Its initial `Not logged in` result does not invalidate the working COG session.
+180 final assertions passed: 94 installed-core regression, 37 installed native-dialog, 10 installed main-window, 16 installer/uninstaller, 10 real-flow, 9 artifact and 4 publication-audit checks. The operator completed browser authorization; the native dialog and independent same-home CLI check reported ChatGPT authentication with exit code 0. Existing credentials and the working installation were preserved.
 
-Mission 03 reran 48 core checks against the packaged core assembly, four publication-audit regression checks and ten installed GUI/terminal checks. All passed. Eight artifact checks passed, including all 400 installed payload files matching the preserved package. Staged source and all committed history passed the secret/path audit. The original installer remains unchanged and matches the SHA-256 in its earlier successful installation/uninstallation report. No working component was rebuilt or reinstalled.
+Built with .NET SDK 11.0.100, retaining the self-contained .NET 10 Windows target. Verify the installer using SHA256SUMS-1.1.0.txt. The installer is unsigned. Live model requests, live API-key replacement, second-user DPAPI rejection and standard-browser end-to-end sign-in were not tested.
 
-The installer is unsigned. Portable Codex/PowerShell/browser locations may require manual selection. No paid model request, live API-key replacement or second-Windows-user DPAPI test is claimed. Official local CLI authentication status cannot guarantee live server acceptance of future requests. Test provenance and machine-readable evidence are in [TEST-RESULTS.md](https://github.com/chatgptopenaiagi/COG/blob/main/docs/TEST-RESULTS.md).
+See [test provenance](https://github.com/chatgptopenaiagi/COG/blob/main/docs/TEST-RESULTS.md) and [security notes](https://github.com/chatgptopenaiagi/COG/blob/main/docs/SECURITY.md).
