@@ -36,10 +36,25 @@ try{
             Copy-Item -LiteralPath "tests/$name/bin/Release/net10.0-windows/$name$extension" -Destination $test
         }
     }
+    # Project references may otherwise be considered up to date from a test
+    # harness build that recorded an absolute PDB location in the PE header.
+    # A scoped tool launcher may forward stdout directly to the host.
+    $sdkResult=[IO.Path]::GetTempFileName()
+    try {
+        Invoke-CogDotNet @('msbuild','src/COG/COG.csproj','-getProperty:MSBuildBinPath,MSBuildVersion',
+            "-getResultOutputFile:$sdkResult",'-nologo')
+        $sdk=(Get-Content -LiteralPath $sdkResult -Raw|ConvertFrom-Json).Properties.MSBuildBinPath
+    } finally { Remove-Item -LiteralPath $sdkResult -Force }
+    if(!$sdk -or ![IO.Path]::IsPathFullyQualified($sdk) -or
+       !(Test-Path -LiteralPath (Join-Path $sdk 'Microsoft.NET.HostModel.dll') -PathType Leaf)){
+        throw 'Cannot locate the selected .NET SDK for single-file verification.'
+    }
+    $directoryBuild=Join-Path $folder 'build\directory'
+    $singleBuild=Join-Path $folder 'build\single'
     Invoke-CogDotNet @('publish','src/COG/COG.csproj','-c','Release','-r','win-x64','--self-contained','true',
-        '-p:DebugType=None','-p:DebugSymbols=false','-o',$payload)
+        '--artifacts-path',$directoryBuild,'-p:DebugType=none','-p:DebugSymbols=false','-o',$payload)
     $runtime=Get-Content -LiteralPath (Join-Path $payload 'COG.runtimeconfig.json') -Raw | ConvertFrom-Json
-    $assets=Get-Content -LiteralPath 'src/COG/obj/project.assets.json' -Raw | ConvertFrom-Json -AsHashtable
+    $assets=Get-Content -LiteralPath (Join-Path $directoryBuild 'obj\COG\project.assets.json') -Raw | ConvertFrom-Json -AsHashtable
     foreach($framework in $runtime.runtimeOptions.includedFrameworks){
         $package=$framework.name.ToLowerInvariant()+'.runtime.win-x64\'+$framework.version
         $dir=$assets.packageFolders.Keys | ForEach-Object {Join-Path $_ $package} | Where-Object {Test-Path -LiteralPath $_} | Select-Object -First 1
@@ -69,12 +84,13 @@ try{
     $singleDir=Join-Path $folder 'bundle'
     Invoke-CogDotNet @('publish','src/COG/COG.csproj','-c','Release','-r','win-x64','--self-contained','true',
         '-p:PublishSingleFile=true','-p:IncludeNativeLibrariesForSelfExtract=true','-p:EnableCompressionInSingleFile=true',
-        "-p:RuntimeNoticeText=$noticesFile",'-p:DebugType=None','-p:DebugSymbols=false','-o',$singleDir)
+        '--artifacts-path',$singleBuild,"-p:RuntimeNoticeText=$noticesFile",'-p:DebugType=none','-p:DebugSymbols=false','-o',$singleDir)
     $bundleFiles=@(Get-ChildItem -LiteralPath $singleDir -Recurse -File -Force)
     if($bundleFiles.Count -ne 1 -or $bundleFiles[0].Name -ne 'COG.exe' -or
         $bundleFiles[0].VersionInfo.ProductVersion -ne '3.0.0'){throw 'Unexpected single-file payload.'}
     $single=Join-Path $release 'COG-3.0.0-win-x64.exe'
     Copy-Item -LiteralPath $bundleFiles[0].FullName -Destination $single
+    & (Join-Path $PSScriptRoot 'check-binaries.ps1') -Payload $payload -Single $single -SdkDirectory $sdk
     $files=@(Get-ChildItem -LiteralPath $payload -Recurse -File -Force|Sort-Object FullName|ForEach-Object{
         $rel=[IO.Path]::GetRelativePath($payload,$_.FullName).Replace('\','/')
         if($_.Extension -notin '.dll','.json','.exe','.txt' -or
