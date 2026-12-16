@@ -140,14 +140,14 @@ public sealed partial class LoginCoordinator
             timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(maximumDuration ?? TimeSpan.FromMinutes(15));
             Report(DeviceLoginState.Checking);
-            var initial = await Processes.Run(Processes.Codex(settings, false, Arguments("login", "status")), 15, timeout.Token);
+            var initial = await Processes.Run(Processes.Codex(LauncherIdentity.CheckedSelection(settings), false, Arguments("login", "status")), 15, timeout.Token);
             timeout.Token.ThrowIfCancellationRequested();
             var initialAuth = AuthStatus.Parse(initial);
             if (!replaceExisting && initialAuth.State == AuthState.ChatGpt) { statusExit = initial.ExitCode; return Result(DeviceLoginState.AlreadyAuthenticated, AuthState.ChatGpt); }
             if (initialAuth.State == AuthState.Error) { statusExit = initial.ExitCode; return Result(DeviceLoginState.Failed); }
             if (initialAuth.State==AuthState.Unauthenticated)Report(DeviceLoginState.NotLoggedIn);
             Report(DeviceLoginState.Starting);
-            var info = Processes.Codex(settings, false, Arguments("login", "--device-auth"));
+            var info = Processes.Codex(LauncherIdentity.CheckedSelection(settings), false, Arguments("login", "--device-auth"));
             info.Environment["NO_COLOR"] = "1"; info.Environment["TERM"] = "dumb";
             info.RedirectStandardOutput = true; info.RedirectStandardError = true;
             current = Process.Start(info) ?? throw new InvalidOperationException();
@@ -161,7 +161,7 @@ public sealed partial class LoginCoordinator
             if (stdoutParser.Expired || stderrParser.Expired) return Result(DeviceLoginState.Expired);
             if (loginExit != 0) return Result(DeviceLoginState.Failed);
             Report(DeviceLoginState.Verifying); // Clears the dialog/clipboard/terminal code before verification.
-            var verified = await Processes.Run(Processes.Codex(settings, false, Arguments("login", "status")), 15, timeout.Token);
+            var verified = await Processes.Run(Processes.Codex(LauncherIdentity.CheckedSelection(settings), false, Arguments("login", "status")), 15, timeout.Token);
             timeout.Token.ThrowIfCancellationRequested();
             statusExit = verified.ExitCode;
             var auth = AuthStatus.Parse(verified);

@@ -98,6 +98,7 @@ internal static partial class Program
             "Project-specific CLI validated with its own supported features");
         var projectSelection=DevelopmentLaunch.ForLaunch(selected,platform);
         var launch=LaunchPlan.Create(projectSelection,projectBinding!.Capabilities,new()).WithEnvironment(platform);
+        launch.RecheckPrograms();
         Check(launch.Start.FileName==node.FullName && launch.Start.ArgumentList.Contains(npmVersion.FullName) &&
             launch.CopyCommand.Contains(npmVersion.FullName) && selected.CodexPath==cli.FullName &&
             store.Load().Selected(ToolId.Codex)!.Key==cli.Key,"Exact project launcher and Node paths leave the standard CLI unchanged");

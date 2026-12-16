@@ -113,11 +113,13 @@ public partial class DeviceLoginWindow : Window
         try { using var browser = Process.Start(Browser.DeviceBrowser(settings, fileCredentials ? System.IO.Path.Combine(settings.CodexHome, "cog-browser") : LocalData.Root)); BrowserProcessId = browser?.Id; }
         catch { ClipboardText.Text = "Choose a supported browser or complete authorization on another device."; }
     }
-    private void ShowTerminal(object sender, RoutedEventArgs e)
+    private async void ShowTerminal(object sender, RoutedEventArgs e)
     {
         try
         {
-            if(!System.IO.File.Exists(viewerExecutable))throw new InvalidOperationException();
+            if(!System.IO.File.Exists(viewerExecutable) ||
+                !await Task.Run(()=>LauncherIdentity.CanProbe(ToolId.PowerShell,settings.PowerShellPath)))throw new InvalidOperationException();
+            if(isClosed || finished || terminal!=null)return;
             terminal ??= new(settings.PowerShellPath, viewerExecutable);
             terminal.Update(current);
             TerminalButton.IsEnabled = false;

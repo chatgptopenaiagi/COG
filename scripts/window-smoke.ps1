@@ -258,11 +258,21 @@ try {
         Test-CogResult 'Plan contains only private Codex, Node and ACP packages' ($plan.Contains((Join-Path $profileDir 'runtimes')) -and $plan.Contains('Codex ACP') -and $plan.Contains('Node.js') -and $plan.Contains('OpenAI releases') -and !$plan.Contains('WinGet') -and [regex]::Matches($plan,'→ ').Count -eq 3)
         Save-CogView 'plan'
         Invoke-CogButton 'ApproveSetup'
+        $progressSamples=[Collections.Generic.HashSet[string]]::new()
         $null=Wait-CogEvent {
             $operation=Get-CogText 'Operation'
             if($operation -match 'failed|rejected|could not|unavailable|cancelled|aborted|preserved|recovery required|interrupted'){throw $operation}
+            if(!$PackageCache -and $operation -match 'Downloading' -and $progressSamples.Count -lt 3){
+                $sample=Get-CogText 'TransferText'
+                if($sample -match '^(\d.*?) bytes.*/s' -and (Get-CogElement 'StopButton').Current.IsEnabled -and $app.Responding){
+                    $null=$progressSamples.Add($Matches[1])
+                }
+            }
             $operation -match 'Verified 3 component'
-        } 600
+        } 1800
+        if(!$PackageCache){
+            Test-CogResult 'Transfer reports changing byte counts, speed and an enabled cancel action' ($progressSamples.Count -ge 2)
+        }
         Test-CogResult 'One approved plan installs and validates real packages on a restricted PATH' ($app.Responding -and [IO.File]::Exists((Join-Path $profileDir 'state\installation.dpapi')))
         Save-CogView 'installed'
         Select-CogPage 15

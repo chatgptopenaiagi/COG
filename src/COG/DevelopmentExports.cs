@@ -49,7 +49,7 @@ public partial class DevelopmentCenter
         bool global=InstructionTarget.SelectedIndex==1;
         var settings=Host.SetupSettings();
         Say("Checking instruction discovery with a temporary Codex home…");
-        bool valid=await Task.Run(()=>InfrastructureGuidance.Verify(settings,capabilities,preview,global,token),token);
+        bool valid=await Task.Run(()=>InfrastructureGuidance.Verify(LauncherIdentity.CheckedSelection(settings),capabilities,preview,global,token),token);
         Say(valid?"A fresh CLI loaded the generated section once in isolation. No model request. Local overrides may differ.":
             "The isolated CLI could not confirm instruction discovery. No file was changed.",!valid);
     });

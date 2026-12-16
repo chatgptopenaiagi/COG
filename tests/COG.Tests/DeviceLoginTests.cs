@@ -59,6 +59,7 @@ internal static class DeviceLoginTests
             Set-Content -LiteralPath $marker -Value 'synthetic fixture success'
             exit 0
             """);
+        new InstallStore().Change(index=>LauncherIdentity.ReviewFile(index,ToolId.Codex,fixture,LauncherIdentity.Digest(fixture),false));
         Settings Configure(string mode)
         {
             string home = Path.Combine(root, "device-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(home);

@@ -48,6 +48,7 @@ if (args.FirstOrDefault() == "--spawn-pipe-holder")
 var results = new List<object>(); int failures = 0;
 void Check(string name, bool passed) { results.Add(new { name, passed }); Console.WriteLine($"{(passed ? "PASS" : "FAIL")} {name}"); if (!passed) failures++; }
 var root = Path.Combine(Path.GetTempPath(), "COG-tests-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
+LocalData.SelectProfile(Path.Combine(root,"synthetic-profile"));
 try
 {
     var vault = new Vault(root); var id = Guid.NewGuid(); var sentinel = "COG_TEST_" + Guid.NewGuid().ToString("N");
@@ -126,6 +127,7 @@ try
     var fixture = Path.Combine(root, "fixture.ps1");
     File.WriteAllText(fixture, "param([Parameter(ValueFromRemainingArguments=$true)][string[]]$Rest)\n$value=[Console]::In.ReadLine(); if($value -eq 'COG_SYNTHETIC_STDIN_TEST'){Start-Sleep -Milliseconds 500;exit 0};exit 1");
     settings.CodexPath = fixture;
+    new InstallStore().Change(index=>LauncherIdentity.ReviewFile(index,ToolId.Codex,fixture,LauncherIdentity.Digest(fixture),false));
     using var coordinator = new LoginCoordinator();
     var first = coordinator.UseApiKey(settings, () => "COG_SYNTHETIC_STDIN_TEST");
     bool duplicateBlocked = false; try { await coordinator.UseApiKey(settings, () => "SHOULD_NOT_RUN"); } catch (InvalidOperationException) { duplicateBlocked = true; }

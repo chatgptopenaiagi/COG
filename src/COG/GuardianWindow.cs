@@ -32,10 +32,12 @@ public partial class MainWindow
         {
             try
             {
-                var response=await Task.Run(()=>Processes.Run(Processes.Codex(Discovery.ProbeSettings(copy,previous.Path),false,"--version"),5,lifetime.Token));
+                var response=await Task.Run(()=>Processes.Run(Processes.Codex(
+                    LauncherIdentity.CheckedSelection(Discovery.ProbeSettings(copy,previous.Path)),false,"--version"),5,lifetime.Token));
                 if(sequence!=revision || closing)return;
                 if(CapabilityEngine.VersionOf(response)!=previous.Version)await CheckCli(true,sequence);
             }
+            catch(InvalidOperationException) when(!closing && sequence==revision){await CheckCli(true,sequence);}
             catch {if(!closing)StatusBar.Text="Could not check the current Codex version.";}
         }
         if(sequence!=revision || closing)return;
@@ -82,7 +84,7 @@ public partial class MainWindow
         try
         {
             var selected=settings.Snapshot();selected.WorkingDirectory=ProjectPath;
-            permission=await Task.Run(()=>WorkspacePermissions.Inspect(selected,lifetime.Token));
+            permission=await Task.Run(()=>WorkspacePermissions.Inspect(LauncherIdentity.CheckedSelection(selected),lifetime.Token));
             await CheckGuardian();
         }
         catch{Error("The selected CLI could not report its workspace context.");}

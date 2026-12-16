@@ -11,6 +11,19 @@ public sealed record LaunchPlan(ProcessStartInfo Start, string[] Arguments, stri
 {
     public ScopedEnvironment? Environment {get;init;}
     internal string? NodeBin {get;init;}
+    private Settings? Selection {get;init;}
+    private HostMode Host {get;init;}
+    // A launch plan can sit in a dialog for an arbitrary amount of time. Check
+    // the approved program, interpreter and terminal again without silently
+    // substituting a new command, or depending on unrelated installed tools.
+    public void RecheckPrograms()
+    {
+        var verified=LauncherIdentity.CheckedSelection(Selection??throw new InvalidOperationException(),Environment);
+        var current=Processes.Invocation(verified,true,Host,out var node,Arguments);
+        if(!Discovery.Paths.Equals(current.FileName,Start.FileName) || !Discovery.Paths.Equals(NodeBin,node) ||
+            !current.ArgumentList.SequenceEqual(Start.ArgumentList) || current.Arguments!=Start.Arguments)
+            throw new InvalidOperationException("The selected terminal or runtime changed. Review the launch command again.");
+    }
     public string CopyCommand => Processes.Preview(Start,Environment,NodeBin);
     public LaunchPlan WithEnvironment(ScopedEnvironment scope)
     {
@@ -104,6 +117,7 @@ public sealed record LaunchPlan(ProcessStartInfo Start, string[] Arguments, stri
             options.AutomaticReview ? "Codex uses workspace write with automatic review of approval requests for this conversation." :
             ExplainSandbox(options.Sandbox)+" "+ExplainApproval(options.Approval);
         return new(Processes.Invocation(s,true,options.Host,out var nodeBin,[..args]),[..args],explanation,
-            options.Bypass || options.AutomaticReview || options.Sandbox=="danger-full-access" || options.Approval=="never"){NodeBin=nodeBin};
+            options.Bypass || options.AutomaticReview || options.Sandbox=="danger-full-access" || options.Approval=="never")
+            {NodeBin=nodeBin,Selection=s.Snapshot(),Host=options.Host};
     }
 }

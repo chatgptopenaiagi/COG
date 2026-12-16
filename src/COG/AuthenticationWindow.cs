@@ -52,7 +52,7 @@ public partial class MainWindow
         LogoutButton.IsEnabled=false;
         try
         {
-            var result=await Task.Run(()=>Processes.Run(Processes.Codex(probe,false,"logout"),20,lifetime.Token,0,false));
+            var result=await Task.Run(()=>Processes.Run(Processes.Codex(LauncherIdentity.CheckedSelection(probe),false,"logout"),20,lifetime.Token,0,false));
             if(result.ExitCode!=0)Error("The CLI did not confirm sign-out. Verify authentication status.");
             await CheckAuth();
         }

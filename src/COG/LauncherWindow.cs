@@ -290,7 +290,12 @@ public partial class MainWindow
                 StatusBar.Text="Launch selection changed. Review it and try again.";return;
             }
             if(plan.Environment!=null && !await RevalidateScope(plan.Environment))return;
-            var process=await Task.Run(()=>Process.Start(plan.Start));
+            var process=await Task.Run(()=>
+            {
+                plan.RecheckPrograms();
+                lifetime.Token.ThrowIfCancellationRequested();
+                return Process.Start(plan.Start);
+            });
             if(process==null)throw new InvalidOperationException();
             process.Dispose();ResetAccess();SchedulePreview();
             Event(Activity.TerminalOpened,"Codex terminal started. Closing COG leaves it running.");
@@ -383,7 +388,8 @@ public partial class MainWindow
             var selectedShell=scope?.Tools.FirstOrDefault(t=>t.Id=="powershell")?.Path??shell?.Path;
             if(scope!=null)await Task.Run(()=>scope.Recheck(lifetime.Token),lifetime.Token);
             if(!Path.IsPathFullyQualified(directory) || !await Task.Run(()=>Directory.Exists(directory)).WaitAsync(TimeSpan.FromSeconds(5)))throw new DirectoryNotFoundException();
-            var info=(host??SelectedHost) switch {
+            var mode=host??SelectedHost;
+            var info=mode switch {
                 HostMode.WindowsTerminal when terminal!=null && !directory.Contains(';')=>Processes.StartInfo(terminal,"-w","new","new-tab","--inheritEnvironment","-d",directory),
                 HostMode.WindowsTerminal=>throw new InvalidOperationException(),
                 HostMode.CommandPrompt=>Processes.StartInfo(Processes.CommandPrompt,"/d"),
@@ -395,7 +401,14 @@ public partial class MainWindow
             Processes.PrepareConsole(info);
             scope?.Apply(info);
             if(closing || ProjectPath!=directory)throw new OperationCanceledException();
-            await Task.Run(()=>{using var terminalProcess=Process.Start(info)??throw new InvalidOperationException();});
+            await Task.Run(()=>
+            {
+                if(mode==HostMode.WindowsTerminal ? !LauncherIdentity.IsTerminal(info.FileName) :
+                    !StringComparer.OrdinalIgnoreCase.Equals(info.FileName,Processes.CommandPrompt) &&
+                    !LauncherIdentity.Approved(ToolId.PowerShell,info.FileName,scope))throw new InvalidOperationException();
+                lifetime.Token.ThrowIfCancellationRequested();
+                using var terminalProcess=Process.Start(info)??throw new InvalidOperationException();
+            });
             Event(Activity.TerminalOpened,"Project terminal opened.");
     }
 
@@ -416,7 +429,7 @@ public partial class MainWindow
         if(scope!=null && !await RevalidateScope(scope))return;
         var copy=DevelopmentLaunch.ForLaunch(settings,scope);
         SessionNote.Text="Requesting saved sessions from Codex…";
-        await Check(Instrument.Sessions,18,token=>SessionInventory.List(copy,snapshot,cursor,token),page=>
+        await Check(Instrument.Sessions,18,token=>SessionInventory.List(LauncherIdentity.CheckedSelection(copy,scope),snapshot,cursor,token),page=>
         {
             if(!ReferenceEquals(scope,developmentScope) || LauncherCapabilities?.Path!=snapshot.Path)
                 return (InstrumentState.CANCELLED,"The launcher changed. Refresh sessions.");

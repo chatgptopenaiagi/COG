@@ -81,7 +81,7 @@ public sealed partial class LoginCoordinator : IDisposable
         if (Interlocked.CompareExchange(ref active, 1, 0) != 0) throw new InvalidOperationException("A login is already in progress.");
         try
         {
-            var info = Processes.Codex(settings, false, "login", "--with-api-key");
+            var info = Processes.Codex(LauncherIdentity.CheckedSelection(settings), false, "login", "--with-api-key");
             info.RedirectStandardInput = true; info.RedirectStandardOutput = true; info.RedirectStandardError = true;
             timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             current = Process.Start(info)!;
@@ -104,7 +104,7 @@ public sealed partial class LoginCoordinator : IDisposable
             timeout = CancellationTokenSource.CreateLinkedTokenSource(token); timeout.CancelAfter(TimeSpan.FromMinutes(10));
             // External browsers and visible terminals remain user-owned. Stop
             // waiting on cancellation, without killing their process trees.
-            using var visible=Process.Start(Processes.Codex(settings,true,"login"))!;
+            using var visible=Process.Start(Processes.Codex(LauncherIdentity.CheckedSelection(settings),true,"login"))!;
             try { await visible.WaitForExitAsync(timeout.Token); return visible.ExitCode; }
             catch (OperationCanceledException) { return -1; }
         }

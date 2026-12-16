@@ -93,6 +93,7 @@ internal static class Program
             Set-Content -LiteralPath $marker -Value 'synthetic success'
             exit 0
             """);
+        new InstallStore().Change(index=>LauncherIdentity.ReviewFile(index,ToolId.Codex,fixture,LauncherIdentity.Digest(fixture),false));
         foreach (string mode in new[] { "success", "cancel", "expire", "fail", "retry", "already", "change" })
         {
             string home = Path.Combine(root, mode); Directory.CreateDirectory(home); File.WriteAllText(Path.Combine(home, "scenario.txt"), mode);
@@ -132,7 +133,9 @@ internal static class Program
                     if (mode == "success")
                     {
                         Click(window, "TerminalButton");
-                        var terminal = typeof(DeviceLoginWindow).GetField("terminal", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+                        var terminalField=typeof(DeviceLoginWindow).GetField("terminal",BindingFlags.NonPublic | BindingFlags.Instance)!;
+                        await Until(()=>terminalField.GetValue(window)!=null);
+                        var terminal=terminalField.GetValue(window)!;
                         var process = (Process)typeof(DeviceCodeTerminal).GetField("process", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(terminal)!;
                         bool visible = false;
                         for (int i = 0; i < 20 && !visible; i++)

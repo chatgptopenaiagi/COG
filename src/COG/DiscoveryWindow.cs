@@ -172,7 +172,7 @@ public partial class MainWindow
     private async Task CheckCapabilities(Installation verified,string help,bool force)
     {
         var selected=settings.Snapshot();
-        await Check(Instrument.Capabilities,32,token=>capabilityEngine.Inspect(selected,verified,help,force,token),result=>
+        await Check(Instrument.Capabilities,32,token=>capabilityEngine.Inspect(LauncherIdentity.CheckedSelection(selected),verified,help,force,token),result=>
         {
             caps=result;
             CapabilitiesText.Text=caps.Summary();
@@ -195,7 +195,10 @@ public partial class MainWindow
         return Check(Instrument.Authentication,10,async token=>
         {
             if(!available)return new AuthStatus(AuthState.Error,"This CLI has no verified login status operation.");
-            return AuthStatus.Parse(await Processes.Run(Processes.Codex(Discovery.ProbeSettings(copy,copy.CodexPath),false,"login","status"),8,token));
+            Settings checkedCopy;
+            try{checkedCopy=LauncherIdentity.CheckedSelection(copy);}
+            catch(InvalidOperationException){return new AuthStatus(AuthState.Error,"The launcher changed. Verify Codex in Installation Center before checking sign-in.");}
+            return AuthStatus.Parse(await Processes.Run(Processes.Codex(Discovery.ProbeSettings(checkedCopy,copy.CodexPath),false,"login","status"),8,token));
         },result=>{
             auth=result;AuthText.Text=result.Message;
             return (auth.State switch { AuthState.ApiKey or AuthState.ChatGpt=>InstrumentState.AVAILABLE,AuthState.Unauthenticated=>InstrumentState.AUTH_REQUIRED,_=>InstrumentState.DEGRADED},auth.Message);

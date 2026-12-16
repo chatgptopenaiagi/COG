@@ -123,6 +123,27 @@ public static class LauncherIdentity
         }
         catch{return false;}
     }
+    // A cached result describes a past check. Refresh provenance before each
+    // new operation, including after a confirmation dialog. A project may
+    // explicitly authorize a different file through its own pinned digest.
+    public static bool Approved(ToolId id,string path,ScopedEnvironment? scope=null)
+    {
+        var tool=scope?.Tools.FirstOrDefault(t=>t.Id==Provider(id) && Discovery.Paths.Equals(t.Path,path));
+        if(tool==null)return CanProbe(id,path);
+        try{return tool.ActiveAllowed && Discovery.Paths.Equals(tool.Fingerprint,Digest(path));}
+        catch{return false;}
+    }
+    public static Settings CheckedSelection(Settings source,ScopedEnvironment? scope=null)
+    {
+        var copy=source.Snapshot();
+        if(!Approved(ToolId.Codex,copy.CodexPath,scope) ||
+            copy.LauncherNode!=null && !Approved(ToolId.Node,copy.LauncherNode,scope))
+            throw new InvalidOperationException("The selected Codex launcher or runtime needs review. Verify it in Installation Center.");
+        // A missing or replaced optional shell cannot disable a native launch.
+        // Script probes can still select a trusted system shell.
+        if(copy.PowerShellPath!="" && !Approved(ToolId.PowerShell,copy.PowerShellPath,scope))copy.PowerShellPath="";
+        return copy;
+    }
     // npm shims prefer an adjacent node.exe. A PATH prepend cannot override
     // that branch, so reject an unknown sibling even if PATH also has Node.
     internal static string WrapperNode(string wrapper,string? selected=null)

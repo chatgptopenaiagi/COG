@@ -102,6 +102,12 @@ internal static class GuardianTests
         string rollbackCli = Path.Combine(root, "rollback-cli.ps1");
         File.WriteAllText(rollbackCli, "param([Parameter(ValueFromRemainingArguments=$true)][string[]]$Rest)\nif($Rest -contains '--help'){Write-Output 'Usage: codex [OPTIONS]';exit 0};$counter=Join-Path $env:CODEX_HOME 'synthetic-probe.marker';if(Test-Path -LiteralPath $counter){exit 1};Set-Content -LiteralPath $counter -Value 'fixture';Write-Output 'codex-cli 0.169.0';exit 0");
         var rollbackSettings = settings.Snapshot(); rollbackSettings.CodexPath = rollbackCli;
+        var frozen=engine.Prepare(RecoveryRecipe.CommandWrapper,rollbackSettings);
+        check("Manual file review shows the exact digest",frozen.Preview.Contains(LauncherIdentity.Digest(rollbackCli)));
+        File.AppendAllText(rollbackCli,"\n");
+        check("Recovery rejects a changed executable before its first command",
+            !(await engine.Execute(frozen,true)).Recovered && before==store.Fingerprint &&
+            !File.Exists(Path.Combine(settings.CodexHome,"synthetic-probe.marker")));
         var rollback = await engine.Execute(engine.Prepare(RecoveryRecipe.CommandWrapper, rollbackSettings), true);
         check("Failed post-repair verification rolls back exact settings", !rollback.Recovered && rollback.RolledBack && before == store.Fingerprint);
         bad = settings.Snapshot(); bad.BrowserPath = fixture; bad.UngoogledConfirmed = true;

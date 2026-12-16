@@ -9,6 +9,7 @@ public sealed class RecoveryPlan
     public string Explanation { get; }
     public string Preview { get; }
     public string ExpectedFingerprint { get; }
+    internal (ToolId Id,string Path,string Digest)[] Reviews {get;init;}=[];
     private readonly string settingsJson;
     public Settings Candidate => JsonSerializer.Deserialize<Settings>(settingsJson)!;
     public bool Interactive => Recipe is RecoveryRecipe.CodexLogin or RecoveryRecipe.GithubLogin;
@@ -20,6 +21,29 @@ public sealed class RecoveryEngine(string root)
 {
     private readonly SettingsStore store = new(root);
     private int active;
+    (ToolId Id,string Path,string Digest)[] Reviews(RecoveryRecipe recipe,Settings candidate)
+    {
+        var result=new List<(ToolId,string,string)>();
+        InstallIndex? approvals=null;
+        void Check(ToolId id,string path)
+        {
+            if(!Discovery.ValidFile(path))return;
+            try{approvals??=new InstallStore(root).Load();}catch{approvals=new();}
+            if(LauncherIdentity.CanProbe(id,path,approvals))return;
+            var digest=LauncherIdentity.Digest(path);
+            // Validate eligibility against an in-memory copy first. A damaged
+            // managed package cannot be promoted by a manual file review.
+            LauncherIdentity.ReviewFile(approvals,id,path,digest,false);
+            result.Add((id,path,digest));
+        }
+        bool codex=recipe is RecoveryRecipe.CodexPath or RecoveryRecipe.CommandWrapper or RecoveryRecipe.CodexConflict
+            or RecoveryRecipe.DamagedSettings or RecoveryRecipe.Startup or RecoveryRecipe.WorkspacePermissions;
+        if(recipe is RecoveryRecipe.PowerShellSelection or RecoveryRecipe.DamagedSettings or RecoveryRecipe.Startup or RecoveryRecipe.WorkspacePermissions ||
+            codex && candidate.CodexPath.EndsWith(".ps1",StringComparison.OrdinalIgnoreCase))
+            Check(ToolId.PowerShell,candidate.PowerShellPath);
+        if(codex)Check(ToolId.Codex,candidate.CodexPath);
+        return [..result];
+    }
     public static string Describe(RecoveryRecipe recipe) => recipe switch
     {
         RecoveryRecipe.CodexPath => "Use a verified absolute Codex path in COG. This repairs COG's ability to launch Codex without changing your system PATH.",
@@ -52,7 +76,10 @@ public sealed class RecoveryEngine(string root)
                 Processes.QuotePs(shell)+" -NoProfile -Command <write one fixed fixture file>\nNo elevation, global configuration write or unrestricted fallback.";
             if(shell!=candidate.PowerShellPath)command+="\nThis probe uses Windows PowerShell because the sandbox needs an unpackaged test program. Your selected terminal stays unchanged.";
         }
-        return new(recipe, Describe(recipe), command, store.Fingerprint, candidate);
+        var reviews=Reviews(recipe,candidate);
+        if(reviews.Length>0)command+="\n\nCOG cannot confirm the source of the following files. Approving this plan allows them to run now and during future checks. Continue only if you trust these exact files."+
+            string.Concat(reviews.Select(entry=>"\n"+entry.Id+"   "+entry.Path+"\nSHA-256   "+entry.Digest));
+        return new(recipe, Describe(recipe), command, store.Fingerprint, candidate){Reviews=reviews};
     }
     public async Task<RecoveryResult> Execute(RecoveryPlan plan, bool authorized, CancellationToken token = default)
     {
@@ -64,23 +91,16 @@ public sealed class RecoveryEngine(string root)
         {
             if (plan.Interactive) return new(false, false, "Use interactive authentication, then Check My Computer.");
             if (plan.ExpectedFingerprint != store.Fingerprint) return new(false, false, "Settings changed after the preview. Review a new plan.");
-            var reviewed=new List<(ToolId Id,string Path,string Digest)>();
-            void Remember(ToolId id,string path)
-            {
-                if(Discovery.ValidFile(path) && !LauncherIdentity.CanProbe(id,path))
-                    reviewed.Add((id,path,LauncherIdentity.Digest(path)));
-            }
-            if(plan.Recipe is RecoveryRecipe.PowerShellSelection or RecoveryRecipe.DamagedSettings or RecoveryRecipe.Startup)
-                Remember(ToolId.PowerShell,candidate.PowerShellPath);
-            if(plan.Recipe is RecoveryRecipe.CodexPath or RecoveryRecipe.CommandWrapper or RecoveryRecipe.CodexConflict
-                or RecoveryRecipe.DamagedSettings or RecoveryRecipe.Startup)
-                Remember(ToolId.Codex,candidate.CodexPath);
+            var reviewed=plan.Reviews;
+            if(!reviewed.SequenceEqual(Reviews(plan.Recipe,candidate)))
+                return new(false,false,"The selected programs changed after the preview. Review a new plan.");
             if (!await VerifySelection(plan.Recipe, candidate, token)) return new(false, false, "The proposed selection did not pass its checks. Existing settings were preserved.");
             if (plan.Recipe == RecoveryRecipe.ConfigurationAccess && !Directory.Exists(candidate.CodexHome)) { Directory.CreateDirectory(candidate.CodexHome); createdHome = true; }
             backup = store.Save(candidate,plan.ExpectedFingerprint); changedFingerprint = store.Fingerprint;
             var saved = store.Load();
-            if (JsonSerializer.Serialize(saved) != JsonSerializer.Serialize(candidate) || !await VerifySelection(plan.Recipe, saved, token)) throw new InvalidOperationException();
-            if(reviewed.Count>0)new InstallStore(root).Change(index=>
+            if (JsonSerializer.Serialize(saved) != JsonSerializer.Serialize(candidate) ||
+                !reviewed.SequenceEqual(Reviews(plan.Recipe,saved)) || !await VerifySelection(plan.Recipe, saved, token))throw new InvalidOperationException();
+            if(reviewed.Length>0)new InstallStore(root).Change(index=>
             {
                 foreach(var entry in reviewed)LauncherIdentity.ReviewFile(index,entry.Id,entry.Path,entry.Digest,false);
             });

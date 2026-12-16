@@ -30,6 +30,7 @@ public sealed record DevelopmentLaunch(Installation Installation,CapabilitySet C
         var candidate=Discovery.Classify(settings.CodexPath,"Development selection")??
             throw new InvalidOperationException("Select a supported standalone or public npm Codex launcher.");
         await scope.Recheck(cancel);
+        settings=LauncherIdentity.CheckedSelection(settings,scope);
         var (install,help)=await Discovery.Verify(candidate,settings,cancel);
         if(!install.Eligible)throw new InvalidOperationException("The selected development CLI failed its version or help check. Review the launcher and its runtime.");
         var capabilities=await engine.Inspect(settings,install,help,false,cancel);
@@ -43,6 +44,7 @@ public sealed record DevelopmentLaunch(Installation Installation,CapabilitySet C
         if(!Discovery.Paths.Equals(settings.CodexPath,Installation.Path) ||
             Discovery.Classify(settings.CodexPath,"Development selection") is not {} candidate)return false;
         await scope.Recheck(cancel);
+        settings=LauncherIdentity.CheckedSelection(settings,scope);
         var result=await Discovery.Verify(candidate,settings,cancel,recheck:true);
         return result.Install.Eligible && result.Install.Version==Installation.Version &&
             Capabilities.Identity==CapabilityEngine.Identity(result.Install,result.Help,settings.LauncherNode);

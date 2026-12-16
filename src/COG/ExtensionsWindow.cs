@@ -64,7 +64,7 @@ public partial class MainWindow
                 if(category=="skills")return Extensions.LocalSkills(copy);
                 if(support==null || !support.Has(category+(category=="features"?" list":" json")))return [];
                 string[] args=category=="features"?["features","list"]:[category,"list","--json"];
-                var result=await Processes.Run(Processes.Codex(copy,false,args),12,lifetime.Token,1_048_576,false);
+                var result=await Processes.Run(Processes.Codex(LauncherIdentity.CheckedSelection(copy),false,args),12,lifetime.Token,1_048_576,false);
                 if(result.ExitCode!=0)throw new InvalidOperationException();
                 return Extensions.Parse(category,result.Output);
             }).WaitAsync(TimeSpan.FromSeconds(15));

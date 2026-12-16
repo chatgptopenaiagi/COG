@@ -167,8 +167,20 @@ internal static class AdaptiveTests
             check(ext+" preserves argument boundaries, cwd and exit code",(await Processes.Run(info,8)).ExitCode==37);
             check(ext+" path preview uses PowerShell literals",Processes.Preview(info).Contains("O''Brien") && !File.Exists(marker));
             string identity=CapabilityEngine.Identity(verify.Install,verify.Help);
+            new InstallStore().Change(index=>LauncherIdentity.ReviewFile(index,ToolId.Codex,path,LauncherIdentity.Digest(path),false));
+            var plan=LaunchPlan.Create(s,Fixture(path),new());
+            plan.RecheckPrograms();
+            var changedShell=s.Snapshot();changedShell.PowerShellPath=path;
+            check(ext+" an untrusted shell is excluded from subsequent checks",LauncherIdentity.CheckedSelection(changedShell).PowerShellPath=="" && s.PowerShellPath!="");
             File.AppendAllText(path,"\n");
             check(ext+" changed launcher invalidates cache",identity!=CapabilityEngine.Identity(verify.Install,verify.Help));
+            check(ext+" replacement after approval blocks launch and sign-in checks",
+                Rejected(plan.RecheckPrograms) && Rejected(()=>LauncherIdentity.CheckedSelection(s)));
+            bool read=false,refused=false;
+            using var login=new LoginCoordinator();
+            try{await login.UseApiKey(s,()=>{read=true;return "synthetic";});}
+            catch(InvalidOperationException){refused=true;}
+            check(ext+" replacement blocked before reading the vault",refused && !read);
         }
         check("Unsafe batch arguments rejected",Rejected(()=>Processes.Tool(Path.Combine(project,"codex.cmd"),["x\" & echo bad"])));
         var future=settings.Snapshot();

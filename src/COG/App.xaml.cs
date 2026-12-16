@@ -45,7 +45,8 @@ public partial class App : Application
                 var codexes = await Discovery.Codex(settings);
                 var selected=codexes.First(p=>p.Eligible);
                 settings.CodexPath = selected.Path;
-                var probe=await Discovery.Verify(Discovery.Classify(selected.Path,"Isolated device login")!,settings,default);
+                var probe=await Task.Run(()=>Discovery.Verify(Discovery.Classify(selected.Path,"Isolated device login")!,settings,default,automatic:true));
+                if(!probe.Install.Eligible)throw new InvalidOperationException();
                 var support=await new CapabilityEngine(LocalData.Root).Inspect(settings,selected,probe.Help,false,default);
                 if(!support.Has("login status") || !support.Has("device login") || !support.Has("credential store override"))throw new InvalidOperationException();
                 if(!Browser.Supported(settings.BrowserPath))settings.BrowserPath=Discovery.Browsers().FirstOrDefault()??"";
