@@ -1,0 +1,160 @@
+namespace Cog;
+
+// Resolve the graph against one immutable discovery snapshot. No downloads or installation
+// are started until the person accepts the resulting versions and ownership changes.
+public sealed class InstallPlanner(IReleaseSource catalog)
+{
+    public static ToolId[] Order(IEnumerable<ToolId> selection,Func<ToolId,ToolId[]> requirements)
+    {
+        var path=new HashSet<ToolId>();
+        var done=new HashSet<ToolId>();
+        var order=new List<ToolId>();
+        void Visit(ToolId id)
+        {
+            if(done.Contains(id))return;
+            if(!path.Add(id))throw new InvalidOperationException("Dependency cycle at "+id.Label()+".");
+            foreach(var dependency in requirements(id))Visit(dependency);
+            path.Remove(id);done.Add(id);order.Add(id);
+        }
+        foreach(var id in selection.Distinct().Order())Visit(id);
+        return [..order];
+    }
+    public static ToolId[] Dependencies(ToolId id,SourceKind source)=>id switch
+    {
+        ToolId.Codex when source==SourceKind.Npm=>[ToolId.Node,ToolId.Npm],
+        ToolId.Acp=>[ToolId.Node,ToolId.Npm],
+        ToolId.Npm=>[ToolId.Node],ToolId.Npx=>[ToolId.Npm],
+        ToolId.Cargo=>[ToolId.Rust],ToolId.Flutter=>[ToolId.Git],
+        ToolId.Android or ToolId.Gradle or ToolId.Kotlin=>[ToolId.Java],_=>[]
+    };
+    public async Task<InstallPlan> Plan(InstallRequest request,InstallIndex index,
+        IReadOnlyDictionary<ToolId,ToolStatus> current,CancellationToken cancel)
+    {
+        if(request.Selection.Length==0)throw new InvalidOperationException("Select a component first.");
+        var list=new List<PlanEntry>();
+        var predicted=new Dictionary<ToolId,ToolStatus>(current);
+        var resolved=new Dictionary<ToolId,PackageRelease>();
+        var roots=request.Selection.Distinct().Where(id=>!request.ManagedOnly || index.Selected(id)!=null).ToArray();
+        ToolStatus Status(ToolId id)=>predicted.GetValueOrDefault(id)??new(id,Health.Missing);
+        string Requested(ToolId id)=>request.Versions?.GetValueOrDefault(id)??index.Pins.GetValueOrDefault(id)??"";
+        bool Satisfied(ToolId id)
+        {
+            var status=Status(id);
+            if(!status.Working)return false;
+            if(roots.Contains(id) && request.Action==PlanAction.Update)return false;
+            if(roots.Contains(id) && Requested(id) is {Length:>0} wanted && wanted!=status.Version)return false;
+            return true;
+        }
+        SourceKind Channel(ToolId id)=>id switch
+        {
+            ToolId.Acp or ToolId.Npm=>SourceKind.Npm,
+            _ when request.Source==SourceKind.WinGet && roots.Contains(id) && id.PackageId()!=null=>SourceKind.WinGet,
+            ToolId.Codex when request.Source==SourceKind.Npm || request.Action!=PlanAction.Install &&
+                index.Selected(id)?.Package==ReleaseCatalog.Cli=>SourceKind.Npm,
+            _=>SourceKind.Native
+        };
+        ToolId[] Children(ToolId id)
+        {
+            if(Satisfied(id))return [];
+            if(id==ToolId.Dart && roots.Contains(ToolId.Flutter))return [ToolId.Flutter];
+            return Dependencies(id,Channel(id));
+        }
+        async Task<PackageRelease> Resolve(ToolId id)
+        {
+            if(resolved.TryGetValue(id,out var item))return item;
+            string version=Requested(id);
+            if(request.Action==PlanAction.Repair && version=="" && index.Selected(id) is {} prior) version=prior.Version;
+            var release=await catalog.Resolve(id,version,Channel(id),request.Preview,cancel);
+            if(release.Id!=id || version!="" && release.Version!=version)
+                throw new InvalidDataException("A publisher changed the requested version. Refresh and retry.");
+            resolved[id]=release;return release;
+        }
+        var order=Order(roots,Children);
+        foreach(var id in order.Where(i=>i==ToolId.Acp || i==ToolId.Codex && Channel(i)==SourceKind.Npm ||
+            i==ToolId.Npm && roots.Contains(i) && request.Action==PlanAction.Update))
+            if(!Satisfied(id))await Resolve(id);
+        bool Compatible(string version)=>resolved.Values.SelectMany(r=>r.NodeRanges??[]).All(r=>Tools.Satisfies(version,r));
+        foreach(var id in order)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var present=Status(id);
+            var role=roots.Contains(id) && !Tools.Essentials.Contains(id) ? Requirement.Optional:Requirement.Required;
+            var edges=Children(id);
+            bool nodeConflict=id==ToolId.Node && present.Working && !Compatible(present.Version);
+            void Keep(string reason,bool blocked=false)=>list.Add(new(id,role,
+                present.Source=="Included"?current.GetValueOrDefault(id)??new(id,Health.Missing):present,null,edges,reason,Blocked:blocked));
+            if(edges.Any(dep=>list.Any(e=>e.Id==dep && e.Blocked))){Keep("Required dependency unavailable.",true);continue;}
+            if(Satisfied(id) && !nodeConflict)
+            {
+                Keep(present.Source=="Included" ? "Version "+present.Version+" is included with the planned runtime.":"Already satisfied. Keep this installation.");continue;
+            }
+            if(id is ToolId.Npx or ToolId.Cargo)
+            {
+                var parent=id==ToolId.Npx?ToolId.Npm:ToolId.Rust;
+                if(Status(parent).Source=="Planned" || Status(parent).Source=="Included")
+                {Keep("Provided by "+parent.Label()+".");continue;}
+                if(id==ToolId.Npx)
+                {
+                    var npm=await Resolve(ToolId.Npm);
+                    list.RemoveAll(e=>e.Id==ToolId.Npm);
+                    list.Add(new(ToolId.Npm,Requirement.Required,Status(ToolId.Npm),npm,[ToolId.Node],"Rebuild npm and its missing npx launcher privately."));
+                    Keep("Provided by npm.");continue;
+                }
+                Keep("The existing Rust installation is missing Cargo. Repair it with its original Rustup owner.",true);continue;
+            }
+            if(request.Action==PlanAction.Update && roots.Contains(id) && !present.Working)
+            {Keep("Choose Install or Repair for a missing component.",true);continue;}
+            var release=await Resolve(id);
+            if(id==ToolId.Node && !Compatible(release.Version))
+            {Keep("This Node.js version is incompatible with the selected package constraints. Choose a compatible LTS.",true);continue;}
+            if(id!=ToolId.Node && release.NodeRanges is {Length:>0} ranges && ranges.Any(r=>!Tools.Satisfies(Status(ToolId.Node).Version,r)))
+            {Keep("A compatible Node.js runtime is required. Review the Node.js version pin.",true);continue;}
+            if(request.Action==PlanAction.Update && present.Working)
+            {
+                if(!Tools.Newer(release.Version,present.Version) && !request.Preview || present.Version==release.Version)
+                {Keep("No newer compatible stable release.");continue;}
+                if(index.Ignored.GetValueOrDefault(id)==release.Version && Requested(id)=="")
+                {Keep("This release is ignored.");continue;}
+            }
+            if(release.Format==PackageFormat.WinGet && present.Owner==Ownership.CogManaged)
+            {Keep("A private installation is active. Update it privately or select an existing WinGet installation.",true);continue;}
+            if(release.Format==PackageFormat.WinGet && present.Working && !await WindowsPackages.Owns(release,cancel))
+            {Keep("The current installation could not be tied to this WinGet package. Use its owner or a private version.",true);continue;}
+            string? useCli=null;
+            string decision=release.Format switch
+            {
+                PackageFormat.WinGet=>"WinGet manages this change. Its installer may request authorization, licenses or a restart. No COG rollback.",
+                PackageFormat.Setup=>"Run the verified COG setup after closing this window. Your settings are retained.",
+                _ when present.Owner==Ownership.CogManaged=>"Validate a new private version and retain the previous one.",
+                _ when present.Path!=""=>"Use a private version in COG. Keep the existing installation untouched.",
+                _=>"Install a private version for this account."
+            };
+            if(id==ToolId.Acp)
+            {
+                var cli=Status(ToolId.Codex);
+                if(cli.Working && release.CodexRange!=null && Tools.Satisfies(cli.Version,release.CodexRange) &&
+                    (cli.Source=="Planned" && Channel(ToolId.Codex)==SourceKind.Native ||
+                     Path.GetExtension(cli.Path).ToLowerInvariant() is ".cmd" or ".exe"))
+                {
+                    useCli=cli.Source=="Planned"?"@active":cli.Path;
+                    release=release with { Files=release.Files.Where(f=>f.NpmLocation!=ReleaseCatalog.NativeModule).ToArray() };
+                    decision+=" Share Codex "+cli.Version+" through a process-only CODEX_PATH.";
+                    edges=[..edges,ToolId.Codex];
+                }
+                else decision+=" Include the adapter's own Codex "+release.SuppliedCodex+" dependency.";
+            }
+            if(nodeConflict)decision+=" The existing runtime is incompatible with this package.";
+            list.Add(new(id,role,present,release,edges,decision,useCli));
+            predicted[id]=new(id,Health.Verified,release.Version,Owner:Ownership.CogManaged,Source:"Planned");
+            void Include(ToolId tool,string? version)
+            {
+                if(!string.IsNullOrEmpty(version) && index.Selected(tool)==null)
+                    predicted[tool]=new(tool,Health.Verified,version,Owner:Ownership.CogManaged,Source:"Included");
+            }
+            if(id==ToolId.Node){Include(ToolId.Npm,release.BundledNpm);Include(ToolId.Npx,release.BundledNpm);}
+            if(id==ToolId.Npm)Include(ToolId.Npx,release.Version);
+            if(id==ToolId.Flutter)Include(ToolId.Dart,release.BundledDart);
+        }
+        return new(request,index.Revision,[..list],index.Location);
+    }
+}

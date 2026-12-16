@@ -116,7 +116,7 @@ public sealed class GuardianEngine
             try { var file = Path.Combine(root, "vault.dpapi"); if (File.Exists(file)) { using var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read); } s.VaultAccessible = true; } catch { }
             s.AvailableMemory = AvailableMemory();
             try { s.FreeDisk = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(settings.WorkingDirectory))!).AvailableFreeSpace; } catch { }
-            s.ComponentsPresent = File.Exists(Path.Combine(AppContext.BaseDirectory, "COG.Core.dll"));
+            s.ComponentsPresent = typeof(Discovery).Assembly.GetName().Name=="COG.Core" && File.Exists(Environment.ProcessPath);
             using (var installed = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\{7753BE22-A4DA-4C3F-A471-2D6DC2B984F3}_is1"))
                 s.InstallationConflict = installed?.GetValue("InstallLocation") is string installedPath && !File.Exists(Path.Combine(installedPath, "COG.exe"));
             string store = CredentialStore(settings.CodexHome);

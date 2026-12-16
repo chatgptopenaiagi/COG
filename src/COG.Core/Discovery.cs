@@ -48,8 +48,8 @@ public static class Discovery
         var match = Regex.Match(text, @"\d+\.\d+(?:\.\d+)?");
         return Version.TryParse(match.Value, out var v) ? v : new(0,0);
     }
-    public static string? NodePath() => OnPath("node.exe").Append(Path.Combine(Programs,"nodejs","node.exe")).FirstOrDefault(File.Exists);
-    public static string? NpmPath() => OnPath("npm.cmd").Append(Path.Combine(Programs,"nodejs","npm.cmd")).FirstOrDefault(File.Exists);
+    public static string? NodePath() => InstallStore.Preferred(ToolId.Node) ?? (LocalData.PrivateTools?null:OnPath("node.exe").Append(Path.Combine(Programs,"nodejs","node.exe")).FirstOrDefault(File.Exists));
+    public static string? NpmPath() => InstallStore.Preferred(ToolId.Npm) ?? (LocalData.PrivateTools?null:OnPath("npm.cmd").Append(Path.Combine(Programs,"nodejs","npm.cmd")).FirstOrDefault(File.Exists));
     public static string? TerminalPath() => OnPath("wt.exe").Prepend(Path.Combine(Store,"wt.exe")).FirstOrDefault(File.Exists);
     public static InstrumentRow[] SystemTools(IEnumerable<string> packages,string? wt)
     {
@@ -106,10 +106,13 @@ public static class Discovery
 
     public static async Task<List<Installation>> PowerShell(string manual = "", CancellationToken token = default, Task<string[]>? packages = null)
     {
+        var locations = new List<(string Path,string Source)>{(manual,"Configured")};
+        if(InstallStore.Preferred(ToolId.PowerShell) is {} selected)locations.Add((selected,"Installation Center"));
+        if(!LocalData.PrivateTools)
+        {
         var sources = CommandSources("pwsh",token);
         var where = Where("pwsh",token);
         packages ??= Packages(token);
-        var locations = new List<(string Path,string Source)>{(manual,"Configured")};
         locations.AddRange(OnPath("pwsh.exe").Select(p => (p,"PATH")));
         locations.Add((Path.Combine(Store,"pwsh.exe"),"User application alias"));
         foreach (var baseDir in new[]{ Path.Combine(Programs,"PowerShell"),Path.Combine(Local,"Microsoft","PowerShell") })
@@ -122,6 +125,7 @@ public static class Discovery
         }
         locations.AddRange((await sources).Select(p => (p,"Get-Command pwsh -All")));
         locations.AddRange((await where).Select(p => (p,"where.exe pwsh")));
+        }
         locations.Add((Processes.WindowsPowerShell,"Windows system directory"));
         var result = new List<Installation>();
         foreach (var group in locations.Where(l=>ValidFile(l.Path)).GroupBy(l=>l.Path,Paths).Take(12))
@@ -214,6 +218,9 @@ public static class Discovery
     public static IEnumerable<Candidate> QuickCandidates(string manual = "",string? home=null)
     {
         if (Classify(manual, "Configured") is {} selected) yield return selected;
+        if (InstallStore.Preferred(ToolId.Codex) is {} pathInCog && Classify(pathInCog,"Installation Center") is {} active)
+            yield return active;
+        if(LocalData.PrivateTools)yield break;
         string[] entries = ["codex.exe","codex.cmd","codex.ps1","codex.bat"];
         foreach (var name in entries)
             foreach (var path in OnPath(name))
@@ -233,6 +240,7 @@ public static class Discovery
 
     public static async Task<List<Candidate>> AdditionalCandidates(CancellationToken token,Task<string[]>? packages = null)
     {
+        if(LocalData.PrivateTools)return [];
         var commands = CommandSources("codex",token); var where = Where("codex",token);
         var candidates = new List<Candidate>();
         void Add(string path,string source) { if (Classify(path,source) is {} item) candidates.Add(item); }

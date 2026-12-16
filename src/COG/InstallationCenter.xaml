@@ -1,0 +1,138 @@
+<UserControl x:Class="Cog.InstallationCenter" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StackPanel>
+    <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" Background="{DynamicResource Panel}" CornerRadius="14" Padding="24,21" Margin="0,0,0,15">
+      <StackPanel>
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="62"/></Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock x:Name="IntroLabel" Text="GET STARTED" Style="{StaticResource Kicker}"/>
+            <TextBlock x:Name="IntroTitle" Text="Set up Codex on this computer" Style="{StaticResource Heading}" FontSize="23" TextWrapping="Wrap" Margin="0,4,0,7"/>
+            <TextBlock x:Name="IntroSummary" Text="Keep working installations. Review the downloads before anything changes." Style="{StaticResource Note}"/>
+          </StackPanel>
+          <Border Grid.Column="1" Width="56" Height="56" CornerRadius="16" Background="{DynamicResource Active}" VerticalAlignment="Top">
+            <Path Stroke="{DynamicResource Accent}" StrokeLineJoin="Round" StrokeThickness="2" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M2 9 L17 1 32 9 17 17 Z M2 9 V25 L17 33 32 25 V9 M17 17 V33 M9 5 L24 13 V20"/>
+          </Border>
+        </Grid>
+        <WrapPanel Margin="0,7,0,0">
+          <Button x:Name="CompleteSetup" Content="Install complete Codex environment" Click="CompleteClick" Style="{StaticResource Primary}" Padding="18,12"/>
+          <Button Content="Custom installation" Click="CustomClick" MinHeight="44"/>
+          <Button Content="Use existing installations" Click="UseExistingClick" Style="{StaticResource LinkButton}" MinHeight="44"/>
+        </WrapPanel>
+        <WrapPanel x:Name="WelcomeActions">
+          <Button Content="Continue without installing" Click="ContinueClick" Style="{StaticResource LinkButton}"/>
+          <Button Content="Prepare my computer for programming" Click="DevelopmentClick" Style="{StaticResource LinkButton}"/>
+        </WrapPanel>
+        <Border Background="{DynamicResource Field}" Padding="14,12" CornerRadius="9" Margin="0,9,0,0">
+          <StackPanel>
+            <DockPanel>
+              <Button x:Name="StopButton" DockPanel.Dock="Right" Content="Cancel" Click="StopClick" Visibility="Collapsed" Margin="8,0,0,0"/>
+              <TextBlock x:Name="Operation" Text="Ready to check your computer" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" VerticalAlignment="Center" FontWeight="SemiBold"/>
+            </DockPanel>
+            <ProgressBar x:Name="Transfer" Visibility="Collapsed" Height="6" Foreground="{DynamicResource Accent}" Background="{DynamicResource ControlSurface}" BorderThickness="0" Margin="0,10,0,4"/>
+            <TextBlock x:Name="TransferText" Style="{StaticResource Note}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
+          </StackPanel>
+        </Border>
+        <StackPanel x:Name="PlanPanel" Visibility="Collapsed" Margin="0,18,0,0">
+          <TextBlock Text="Review your installation plan" Style="{StaticResource Section}"/>
+          <TextBlock x:Name="PlanTotals" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" TextWrapping="Wrap"/>
+          <TextBox x:Name="PlanText" Style="{StaticResource Output}" MaxHeight="240" Margin="0,9,0,8" AutomationProperties.Name="Installation plan"/>
+          <WrapPanel>
+            <Button Content="Approve and install" x:Name="ApproveSetup" Click="ApproveClick" Style="{StaticResource Primary}"/>
+            <Button Content="Discard plan" Click="DiscardClick"/>
+          </WrapPanel>
+        </StackPanel>
+        <WrapPanel Margin="0,10,0,0" x:Name="NextActions" Visibility="Collapsed">
+          <Button Content="Sign in" Click="SignInClick" Style="{StaticResource Primary}"/>
+          <Button Content="Choose a project" Click="ContinueClick"/>
+          <Button Content="Test ACP connection" Click="AcpClick"/>
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+    <Border Style="{StaticResource Card}"><StackPanel>
+      <DockPanel>
+        <Button Content="Verify installation" Click="VerifyClick" DockPanel.Dock="Right" Margin="8,0,0,8"/>
+        <TextBlock Text="On this computer" Style="{StaticResource Section}"/>
+      </DockPanel>
+      <TextBlock x:Name="MachineText" Style="{StaticResource Note}"/>
+      <ListBox x:Name="Overview" SelectionChanged="OverviewChanged" AutomationProperties.Name="Component status" MaxHeight="320" Margin="0,5,0,8">
+        <ListBox.ItemTemplate><DataTemplate>
+          <Grid Margin="3,4">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="1.45*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="1.3*"/></Grid.ColumnDefinitions>
+            <Ellipse Fill="{Binding Brush}" Width="8" Height="8" HorizontalAlignment="Left"/>
+            <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Grid.Column="2" Text="{Binding Version}" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Grid.Column="3" Text="{Binding Status}" Foreground="{Binding Brush}" TextWrapping="Wrap"/>
+            <TextBlock Grid.Column="4" Text="{Binding Owner}" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
+          </Grid>
+        </DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock x:Name="SelectionNote" Style="{StaticResource Note}" Margin="0,0,0,10"/>
+      <WrapPanel>
+        <Button Content="Install Codex CLI" Click="CliClick"/>
+        <Button Content="Install Codex ACP" Click="AdapterClick"/>
+        <Button Content="Check for updates" Click="UpdatesClick"/>
+        <Button Content="Repair Codex environment" Click="RepairClick"/>
+        <Button Content="ACP integration" Style="{StaticResource LinkButton}" Click="AcpClick"/>
+      </WrapPanel>
+      <WrapPanel>
+        <Button Content="Advanced configuration" Click="CustomClick" Style="{StaticResource LinkButton}"/>
+        <Button Content="Export installation report" Click="ExportClick" Style="{StaticResource LinkButton}"/>
+        <Button Content="Get help" Click="HelpClick" Style="{StaticResource LinkButton}"/>
+      </WrapPanel>
+      <TextBlock x:Name="Help" Style="{StaticResource Note}" Visibility="Collapsed" Text="Use complete setup for the CLI and editor adapter. Choose CLI alone if you only need the terminal. If a download stops, retry to resume it. Verification and restoring private versions work offline. Sign in from Authentication after setup."/>
+    </StackPanel></Border>
+    <Border Style="{StaticResource Card}" x:Name="CustomPanel" Visibility="Collapsed"><StackPanel>
+      <TextBlock Text="Custom installation" Style="{StaticResource Section}"/>
+      <TextBlock Style="{StaticResource Note}" Text="Select the components to change. You will see the dependency order, download sizes and ownership before approval."/>
+      <ItemsControl x:Name="Components">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      </ItemsControl>
+      <WrapPanel Margin="0,12,0,0">
+        <Button Content="Install selected" Click="SelectedClick" Style="{StaticResource Primary}"/>
+        <Button Content="Update selected components" Click="UpdateSelectedClick"/>
+        <Button Content="Update all managed" Click="UpdateAllClick"/>
+        <Button Content="Repair installation" Click="RepairSelectedClick"/>
+      </WrapPanel>
+      <TextBlock Text="Version and installation source" Style="{StaticResource Section}" Margin="0,18,0,10"/>
+      <WrapPanel>
+        <ComboBox x:Name="VersionTool" Width="208" DisplayMemberPath="Name" AutomationProperties.Name="Component" SelectionChanged="VersionChanged"/>
+        <ComboBox x:Name="Channel" Width="184" SelectedIndex="0" AutomationProperties.Name="Package preference">
+          <ComboBoxItem Content="Private by default"/><ComboBoxItem Content="Codex via npm"/><ComboBoxItem Content="WinGet where available"/>
+        </ComboBox>
+        <TextBox x:Name="VersionText" Width="147" AutomationProperties.Name="Requested version" ToolTip="Enter an exact release version or leave blank for stable"/>
+        <CheckBox x:Name="AllowPreview" Content="Allow preview" Margin="7,5"/>
+      </WrapPanel>
+      <TextBlock x:Name="VersionInfo" Style="{StaticResource Note}" Margin="0,9,0,10"/>
+      <WrapPanel>
+        <Button Content="Install this version" Click="ExactClick"/>
+        <Button Content="Pin version" Click="PinClick"/>
+        <Button Content="Ignore release" Click="IgnoreClick"/>
+        <Button Content="Clear pin and ignore" Click="UnpinClick"/>
+        <Button Content="Release notes" Click="ReleaseClick"/>
+      </WrapPanel>
+      <CheckBox x:Name="Notify" Content="Check installed components for updates when COG starts" Click="NotifyClick"/>
+      <TextBox x:Name="UpdatesText" Style="{StaticResource Output}" MaxHeight="198" Margin="0,12,0,4" Visibility="Collapsed" AutomationProperties.Name="Component update report"/>
+      <TextBlock Text="Locations and recovery" Style="{StaticResource Section}" Margin="0,18,0,10"/>
+      <TextBlock x:Name="RootText" Style="{StaticResource Note}"/>
+      <WrapPanel>
+        <Button Content="Manage installation locations" Click="LocationClick"/>
+        <Button Content="Select existing program" Click="BrowseToolClick"/>
+        <Button Content="Use automatic discovery" Click="AutoClick"/>
+      </WrapPanel>
+      <WrapPanel>
+        <Button Content="Add to user PATH…" Click="AddPathClick"/>
+        <Button Content="Undo PATH entry…" Click="RemovePathClick"/>
+        <Button Content="Recover interrupted setup" Click="RecoverClick"/>
+        <Button Content="Restore inventory…" Click="RestoreInventoryClick"/>
+      </WrapPanel>
+      <TextBlock Text="Private versions" Style="{StaticResource Label}" Margin="0,13,0,6"/>
+      <ComboBox x:Name="PrivateVersions" AutomationProperties.Name="Installed private versions"/>
+      <WrapPanel Margin="0,9,0,0">
+        <Button Content="Restore previous version" Click="RestoreClick"/>
+        <Button Content="Remove private version…" Click="RemoveClick"/>
+      </WrapPanel>
+      <TextBlock Text="Installation history" Style="{StaticResource Section}" Margin="0,18,0,10"/>
+      <TextBox x:Name="HistoryText" Style="{StaticResource Output}" MaxHeight="205" AutomationProperties.Name="Installation history"/>
+    </StackPanel></Border>
+  </StackPanel>
+</UserControl>

@@ -100,7 +100,9 @@ public partial class DeviceLoginWindow : Window
     {
         try
         {
-            terminal ??= new(settings.PowerShellPath, System.IO.Path.ChangeExtension(typeof(DeviceLoginWindow).Assembly.Location, ".exe"));
+            string executable=string.Equals(System.IO.Path.GetFileName(Environment.ProcessPath),"COG.exe",StringComparison.OrdinalIgnoreCase)
+                ? Environment.ProcessPath! : System.IO.Path.Combine(AppContext.BaseDirectory,"COG.exe");
+            terminal ??= new(settings.PowerShellPath, executable);
             terminal.Update(current);
             TerminalButton.IsEnabled = false;
         }

@@ -1,0 +1,45 @@
+<UserControl x:Class="Cog.AcpCenter" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StackPanel>
+    <Border Style="{StaticResource Card}"><StackPanel>
+      <TextBlock Text="EDITOR CONNECTION" Style="{StaticResource Kicker}"/>
+      <TextBlock Text="Codex ACP" Style="{StaticResource Heading}" FontSize="24" Margin="0,6,0,9"/>
+      <TextBlock Text="The editor starts the adapter, which starts a Codex App Server. Opening the Codex terminal does not require either." Style="{StaticResource Note}"/>
+      <TextBlock x:Name="AdapterStatus" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,9,0,8" AutomationProperties.LiveSetting="Polite"/>
+      <TextBlock x:Name="AdapterPath" Style="{StaticResource Note}"/>
+      <WrapPanel>
+        <Button Content="Install ACP adapter" Click="InstallClick"/>
+        <Button Content="Choose adapter…" Click="BrowseClick"/>
+        <Button Content="Installation Center" Click="CenterClick" Style="{StaticResource LinkButton}"/>
+      </WrapPanel>
+      <TextBlock Text="Codex dependency" Style="{StaticResource Label}" Margin="0,13,0,5"/>
+      <WrapPanel>
+        <ComboBox x:Name="Dependency" SelectedIndex="0" Width="249" AutomationProperties.Name="Adapter Codex dependency" SelectionChanged="DependencyChanged">
+          <ComboBoxItem Content="Adapter installation default"/>
+          <ComboBoxItem Content="Selected standalone Codex"/>
+          <ComboBoxItem Content="Another executable…"/>
+        </ComboBox>
+        <ComboBox x:Name="Protocol" SelectedIndex="0" Width="140" AutomationProperties.Name="Test protocol">
+          <ComboBoxItem Content="ACP v1"/><ComboBoxItem Content="ACP v2"/>
+        </ComboBox>
+      </WrapPanel>
+      <TextBlock x:Name="DependencyText" Style="{StaticResource Note}" Margin="0,7,0,12"/>
+      <WrapPanel>
+        <Button x:Name="TestAcp" Content="Test ACP connection" Click="TestClick" Style="{StaticResource Primary}"/>
+        <Button Content="Cancel test" x:Name="StopTest" Click="CancelClick" Visibility="Collapsed"/>
+        <Button Content="Refresh" Click="RefreshClick"/>
+      </WrapPanel>
+      <TextBox x:Name="Result" Style="{StaticResource Output}" MaxHeight="145" Text="The test requests protocol initialization in an isolated profile. No sign-in or model request." AutomationProperties.Name="Protocol verification"/>
+    </StackPanel></Border>
+    <Border Style="{StaticResource Card}"><StackPanel>
+      <TextBlock Text="Development environments" Style="{StaticResource Section}"/>
+      <TextBlock Text="A configuration entry does not confirm that an IDE loaded the adapter. Verify the connection inside the editor." Style="{StaticResource Note}"/>
+      <ListBox x:Name="Clients" MaxHeight="160" AutomationProperties.Name="Installed IDEs" SelectionChanged="ClientChanged"/>
+      <TextBlock x:Name="ClientInfo" Style="{StaticResource Note}" Margin="0,11"/>
+      <WrapPanel>
+        <Button x:Name="ConfigureClient" Content="Configure integration…" Click="ConfigureClick" IsEnabled="False"/>
+        <Button x:Name="OpenClient" Content="Open development environment" Click="OpenClick" IsEnabled="False"/>
+        <Button x:Name="UndoClient" Content="Restore previous configuration…" Click="UndoClick" IsEnabled="False"/>
+      </WrapPanel>
+    </StackPanel></Border>
+  </StackPanel>
+</UserControl>

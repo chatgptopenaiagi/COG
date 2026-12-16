@@ -98,7 +98,7 @@ internal static class GuardianUiTests
         {
             timer.Start(); window.Show();
             check("Simple mode exposes the launch button immediately",Find<Button>("TerminalButton").IsEnabled && !Visible("ExpertTerminal"));
-            check("Seven simple destinations and fourteen total destinations",Nav().Items.Count==14 && Nav().Items.Cast<ListBoxItem>().Count(i=>i.Visibility==Visibility.Visible)==7);
+            check("Ten simple destinations and sixteen total destinations",Nav().Items.Count==16 && Nav().Items.Cast<ListBoxItem>().Count(i=>i.Visibility==Visibility.Visible)==10);
             await Until(()=>Find<TextBlock>("CheckedText").Text.StartsWith("Checked ") && Done());
             check("WPF dispatcher ticks throughout instrument discovery",beats>=5);
             check("Migrating a legacy COG profile did not rewrite settings at startup",store.Fingerprint==fingerprint && store.Load().SchemaVersion==3);

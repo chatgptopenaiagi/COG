@@ -150,7 +150,7 @@ public static class SessionInventory
         }
     }
 
-    private sealed class ProtocolReader(StreamReader reader)
+    internal sealed class ProtocolReader(StreamReader reader)
     {
         readonly char[] buffer=new char[8192];
         int offset,end;

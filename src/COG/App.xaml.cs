@@ -20,6 +20,11 @@ public partial class App : Application
             try { LocalData.SelectProfile(arguments[1]); arguments = arguments.Skip(2).ToArray(); }
             catch { MessageBox.Show("Supply an accessible absolute application profile folder.", "COG"); Shutdown(); return; }
         }
+        if(arguments.Length>0 && arguments[0]=="--private-tools")
+        {
+            LocalData.SelectPrivateTools();
+            arguments=arguments.Skip(1).ToArray();
+        }
         var profileId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(LocalData.Root.ToUpperInvariant())))[..16];
         instance = new Mutex(true, "Global\\COG-" + System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value + "-" + profileId, out bool first);
         if (!first) { MessageBox.Show("COG is already running.", "COG"); Shutdown(); return; }

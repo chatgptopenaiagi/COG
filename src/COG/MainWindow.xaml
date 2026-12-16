@@ -1,4 +1,4 @@
-<Window x:Class="Cog.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+<Window x:Class="Cog.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Cog"
     Title="COG 3.0 — Adaptive Guardian Engineering Edition" Width="1232" Height="836" MinWidth="860" MinHeight="570"
     Style="{StaticResource {x:Type Window}}" WindowStartupLocation="CenterScreen">
   <Window.Resources>
@@ -48,7 +48,7 @@
           <ListBoxItem Content="Projects" Tag="M2.5 6 Q2.5 4 5 4 H10 L13 7 H19 Q21.5 7 21.5 9 V18 Q21.5 20 19 20 H5 Q2.5 20 2.5 18 Z M3 10 H21" AutomationProperties.AutomationId="Nav3"/>
           <ListBoxItem Content="Updates" Tag="M12 2 V15 M7 10 L12 15 17 10 M3 15 V19 Q3 21 5 21 H19 Q21 21 21 19 V15" AutomationProperties.AutomationId="Nav4"/>
           <ListBoxItem Content="Authentication" Tag="M6 11 V8 A6 6 0 0 1 18 8 V11 M4 11 H20 V21 H4 Z M12 15 V17" AutomationProperties.AutomationId="Nav5"/>
-          <ListBoxItem Content="Instruments" Tag="M4 7 H20 V21 H4 Z M8 7 V3 H16 V7 M4 12 H20 M9 11 V14 M15 11 V14" AutomationProperties.AutomationId="Nav6" Visibility="Collapsed"/>
+          <ListBoxItem Content="Development" Tag="M4 7 H20 V21 H4 Z M8 7 V3 H16 V7 M4 12 H20 M9 11 V14 M15 11 V14" AutomationProperties.AutomationId="Nav6"/>
           <ListBoxItem Content="Skills &amp; MCP" Tag="M14 4 H9 V9 H4 V15 H9 V20 H15 V15 H20 V9 H15 V4 Z M6 4 H3 V7 M18 20 H21 V17" AutomationProperties.AutomationId="Nav7" Visibility="Collapsed"/>
           <ListBoxItem Content="Guardian" Tag="M12 2 L21 6 V11 Q21 18 12 22 Q3 18 3 11 V6 Z M8 12 L11 15 16 9" AutomationProperties.AutomationId="Nav8" Visibility="Collapsed"/>
           <ListBoxItem Content="Recovery" Tag="M12 3 A9 9 0 1 1 11.99 3 M12 8 A4 4 0 1 1 11.99 8 M6 6 L9 9 M15 15 L18 18 M6 18 L9 15 M15 9 L18 6" AutomationProperties.AutomationId="Nav9" Visibility="Collapsed"/>
@@ -56,13 +56,15 @@
           <ListBoxItem Content="GitHub" Tag="M5 6 A2.5 2.5 0 1 1 5.01 6 M5 6 V16 M5 21 A2.5 2.5 0 1 1 5.01 21 M8 17 C16 17 18 13 18 8 M18 8 A2.5 2.5 0 1 1 18.01 8" AutomationProperties.AutomationId="Nav11" Visibility="Collapsed"/>
           <ListBoxItem Content="Settings" Tag="M3 7 H8 M13 7 H21 M3 17 H13 M18 17 H21 M10.5 4.5 A2.5 2.5 0 1 1 10.49 4.5 M15.5 14.5 A2.5 2.5 0 1 1 15.49 14.5" AutomationProperties.AutomationId="Nav12"/>
           <ListBoxItem Content="Diagnostics" Tag="M2 12 H6 L10 3 14 21 18 12 H22" AutomationProperties.AutomationId="Nav13" Visibility="Collapsed"/>
+          <ListBoxItem Content="Installation Center" Tag="M2 7 L12 2 22 7 12 12 Z M2 7 V17 L12 22 22 17 V7 M12 12 V22 M7 4.5 L17 9.5 V14" AutomationProperties.AutomationId="Nav14"/>
+          <ListBoxItem Content="Codex ACP" Tag="M3 3 H13 V13 H3 Z M11 17 V21 H21 V11 H17 M9 9 L16 16" AutomationProperties.AutomationId="Nav15"/>
         </ListBox>
       </DockPanel>
     </Border>
     <DockPanel Grid.Column="1">
       <Grid DockPanel.Dock="Top" Margin="32,23,32,19">
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <TextBlock x:Name="PageTitle" Style="{StaticResource Heading}" Margin="0" Text="Home"/>
+        <TextBlock x:Name="PageTitle" Style="{StaticResource Heading}" Margin="0" Text="Home" TextWrapping="Wrap"/>
         <StackPanel Grid.Column="1" Orientation="Horizontal">
           <TextBlock x:Name="CheckedText" Style="{StaticResource Note}" Margin="0,0,14,0"/>
           <Button x:Name="CancelCheck" Content="Cancel checks" Style="{StaticResource LinkButton}" Margin="0,0,10,0" Visibility="Collapsed" Click="CancelChecks"/>
@@ -155,9 +157,15 @@
               </StackPanel>
             </Border>
           </Grid>
+          <WrapPanel>
+            <Button Content="Installation Center" Tag="14" Click="NavigateClick"/>
+            <Button Content="Prepare my computer for programming" Tag="6" Click="NavigateClick"/>
+            <Button Content="Codex ACP" Tag="15" Click="NavigateClick" Style="{StaticResource LinkButton}"/>
+          </WrapPanel>
           <DockPanel><Button DockPanel.Dock="Right" Content="How COG works" Click="LearnClick" Style="{StaticResource LinkButton}"/><TextBlock x:Name="ProjectHint" Style="{StaticResource Note}" Margin="0" Text="Confirm each launch before starting Codex."/></DockPanel>
         </StackPanel>
         <StackPanel x:Name="LauncherPage" Visibility="Collapsed">
+          <WrapPanel><Button Content="Installation Center" Click="NavigateClick" Tag="14" Style="{StaticResource LinkButton}"/><Button Content="Development tools" Click="NavigateClick" Tag="6" Style="{StaticResource LinkButton}"/></WrapPanel>
           <Border Style="{StaticResource Card}"><StackPanel>
             <TextBlock Text="Project folder" Style="{StaticResource Section}"/>
             <DockPanel>
@@ -285,6 +293,7 @@
           </StackPanel></Border>
         </StackPanel>
         <StackPanel x:Name="UpdatesPage" Visibility="Collapsed">
+          <Button Content="Manage all components in Installation Center" Click="NavigateClick" Tag="14" Style="{StaticResource LinkButton}" HorizontalAlignment="Left"/>
           <Border Style="{StaticResource Card}"><StackPanel>
             <TextBlock Text="Official Codex CLI" Style="{StaticResource Section}"/>
             <TextBlock x:Name="InstalledText" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
@@ -310,6 +319,7 @@
           </StackPanel></Border>
         </StackPanel>
         <StackPanel x:Name="AuthPage" Visibility="Collapsed">
+          <Button Content="Installation Center" Click="NavigateClick" Tag="14" Style="{StaticResource LinkButton}" HorizontalAlignment="Left"/>
           <Border Style="{StaticResource Card}"><StackPanel>
             <TextBlock Text="Codex sign-in" Style="{StaticResource Section}"/>
             <TextBlock x:Name="AuthText" Text="Waiting for Codex…" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" AutomationProperties.LiveSetting="Polite"/>
@@ -321,6 +331,8 @@
               <Button x:Name="LoginButton" Content="Sign in with ChatGPT" Style="{StaticResource Primary}" Click="LoginClick" IsEnabled="False"/>
               <Button Content="Verify status" Click="AuthCheckClick"/>
               <Button x:Name="CancelSignIn" Content="Cancel sign-in" Click="CancelLoginClick"/>
+              <Button x:Name="ChangeUser" Content="Change account…" Click="LoginClick" IsEnabled="False"/>
+              <Button x:Name="LogoutButton" Content="Sign out…" Click="SignOutClick" IsEnabled="False"/>
             </WrapPanel>
           </StackPanel></Border>
           <Border Style="{StaticResource Card}"><StackPanel>
@@ -415,6 +427,7 @@
           </StackPanel></Border>
         </StackPanel>
         <StackPanel x:Name="RecoveryPage" Visibility="Collapsed">
+          <Button Content="Installation Center" Click="NavigateClick" Tag="14" Style="{StaticResource LinkButton}" HorizontalAlignment="Left"/>
           <Border Style="{StaticResource Card}"><StackPanel>
             <TextBlock Text="Guided recovery" Style="{StaticResource Section}"/>
             <TextBlock Text="Choose proposed paths in Settings. Review the change here before you authorize it." Style="{StaticResource Note}"/>
@@ -498,6 +511,7 @@
           </StackPanel></Border>
         </StackPanel>
         <StackPanel x:Name="SettingsPage" Visibility="Collapsed">
+          <Button Content="Installation Center" Click="NavigateClick" Tag="14" Style="{StaticResource LinkButton}" HorizontalAlignment="Left"/>
           <Border Style="{StaticResource Card}"><StackPanel>
             <TextBlock Text="Preferences" Style="{StaticResource Section}"/>
             <WrapPanel>
@@ -539,6 +553,7 @@
           <TextBlock Text="COG 3.0 • Adaptive Guardian Engineering Edition • Independent companion for Codex CLI" Style="{StaticResource Note}"/>
         </StackPanel>
         <StackPanel x:Name="DiagnosticsPage" Visibility="Collapsed">
+          <Button Content="Installation Center" Click="NavigateClick" Tag="14" Style="{StaticResource LinkButton}" HorizontalAlignment="Left"/>
           <Border Style="{StaticResource Card}"><StackPanel>
             <TextBlock Text="Independent checks" Style="{StaticResource Section}"/>
             <ListBox x:Name="StateList" FontFamily="Consolas" MaxHeight="315" AutomationProperties.Name="Discovery states"/>
@@ -563,6 +578,8 @@
             <TextBox x:Name="LogText" Style="{StaticResource Output}" Height="170" AutomationProperties.Name="Diagnostic history"/>
           </StackPanel></Border>
         </StackPanel>
+        <local:InstallationCenter x:Name="SetupPane" Visibility="Collapsed"/>
+        <local:AcpCenter x:Name="AdapterPane" Visibility="Collapsed"/>
       </Grid>
       </ScrollViewer>
     </DockPanel>

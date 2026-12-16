@@ -52,7 +52,8 @@ public partial class MainWindow
         candidate.UngoogledConfirmed=ConfirmUngoogled.Visibility==Visibility.Visible && ConfirmUngoogled.IsChecked==true;
         candidate.FollowHome=FollowChoice.IsChecked==true;
         candidate.CodexHome=candidate.FollowHome?CodexDirectory.Effective:CodexHomeBox.Text.Trim().Trim('"');
-        candidate.WorkingDirectory=ProjectPath;
+        candidate.WorkingDirectory=string.IsNullOrWhiteSpace(ProjectPath)
+            ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : ProjectPath;
         candidate.PollSeconds=int.Parse(PollBox.Text);
         candidate.MonitorEnabled=MonitorChoice.IsChecked==true;
         candidate.UseMxcSandbox=MxcChoice.IsEnabled && MxcChoice.IsChecked==true;

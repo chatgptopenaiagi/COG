@@ -10,6 +10,8 @@ namespace Cog;
 public static class LocalData
 {
     private static string? profile;
+    public static bool PrivateTools {get;private set;}
+    public static void SelectPrivateTools()=>PrivateTools=true;
     public static string Root => profile ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "COG");
     public static void SelectProfile(string path)
     {

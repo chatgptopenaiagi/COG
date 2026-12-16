@@ -52,6 +52,7 @@ public partial class MainWindow : Window
         Loaded+=async (_,_)=>{
             configured=true;
             LoadControls();
+            StartSetup();
             try {previousStartupFailed=startup.Begin();Event(Activity.Started,"Checking local tools…");}
             catch {unverifiedSettings="COG profile is read-only. You can still open Codex.";}
             await Refresh(false);
@@ -70,6 +71,7 @@ public partial class MainWindow : Window
         Deactivated+=(_,_)=>HideSecret();
         Closing+=(_,_)=>{
             closing=true;revision++;monitor.Stop();previewTimer.Stop();browserTimer.Stop();
+            SetupPane.Stop();AdapterPane.Stop();
             lifetime.Cancel();readiness.Dispose();login.Dispose();HideSecret();ClearClipboard();SecretInput.Clear();
             try{startup.Complete();}catch{}
         };
@@ -137,6 +139,8 @@ public partial class MainWindow : Window
         if(idx<0 || Pages==null)return;
         for(int i=0;i<Pages.Children.Count;i++)Pages.Children[i].Visibility=ShowIf(i==idx);
         PageTitle.Text=((ListBoxItem)Navigation.SelectedItem).Content.ToString();
+        if(idx==6)PageTitle.Text="Universal Development Center";
+        if(idx==15)PageTitle.Text="ACP Integration Center";
         PageScroll.ScrollToTop();
         if(!configured)return;
         HideSecret();SecretInput.Clear();
@@ -149,6 +153,8 @@ public partial class MainWindow : Window
         if(idx==10)LoadVault();
         if(idx==12)_=BrowserSelection();
         if(idx==13)try{UpdateHistory();}catch{StatusBar.Text="Local history unavailable.";}
+        if(idx==14 && !requestingPlan)SetupPane.Begin(welcome);
+        if(idx==15)AdapterPane.Refresh();
     }
     private void NavigateClick(object sender,RoutedEventArgs e)=>Navigation.SelectedIndex=int.Parse((string)((Button)sender).Tag);
     private void ModeChanged(object sender,RoutedEventArgs e)
@@ -158,10 +164,11 @@ public partial class MainWindow : Window
     }
     private void SetMode(bool expert)
     {
-        if(!expert && Navigation.SelectedIndex is >=6 and <12 or 13)Navigation.SelectedIndex=0;
+        if(!expert && Navigation.SelectedIndex is >=7 and <12 or 13)Navigation.SelectedIndex=0;
         settings.ExpertMode=expert;
         for(int i=6;i<Navigation.Items.Count;i++)
-            ((ListBoxItem)Navigation.Items[i]).Visibility=ShowIf(i==12||expert);
+            ((ListBoxItem)Navigation.Items[i]).Visibility=ShowIf(i is 6 or 12 or 14 or 15||expert);
+        SetupPane.Mode(expert);
         ExpertTerminal.Visibility=ExpertSettings.Visibility=ShowIf(expert);
         ResetAccess();
     }

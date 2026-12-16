@@ -39,7 +39,25 @@ public partial class MainWindow
         LoginMode.ItemsSource=methods;
         LoginMode.SelectedIndex=methods.Count==0?-1:Math.Max(0,methods.IndexOf(selected??""));
         LoginButton.IsEnabled=methods.Count>0 && !login.IsActive;
+        ChangeUser.IsEnabled=LoginButton.IsEnabled;
+        LogoutButton.IsEnabled=caps?.Has("logout")==true && !login.IsActive;
         UseKeyButton.IsEnabled=caps?.Has("key via stdin")==true && !login.IsActive;
+    }
+    private async void SignOutClick(object sender,RoutedEventArgs e)
+    {
+        if(login.IsActive || caps?.Has("logout")!=true || !await VerifyForAction() || caps?.Has("logout")!=true)return;
+        var probe=Discovery.ProbeSettings(settings,settings.CodexPath);
+        if(!Confirm("Sign out of Codex for this home?\n"+probe.CodexHome+
+            "\n\nThe official CLI will remove its saved authentication. Other tools and active sessions using it may lose access."))return;
+        LogoutButton.IsEnabled=false;
+        try
+        {
+            var result=await Task.Run(()=>Processes.Run(Processes.Codex(probe,false,"logout"),20,lifetime.Token,0,false));
+            if(result.ExitCode!=0)Error("The CLI did not confirm sign-out. Verify authentication status.");
+            await CheckAuth();
+        }
+        catch{if(!closing)Error("Sign-out failed. Check the selected CLI and retry.");}
+        finally{if(!closing)ConfigureAuth();}
     }
     private async void LoginClick(object sender,RoutedEventArgs e)
     {

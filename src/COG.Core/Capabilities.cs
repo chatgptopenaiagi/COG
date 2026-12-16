@@ -135,7 +135,7 @@ public sealed class CapabilityEngine(string root)
             catch{return "";}
             finally {limit.Release();}
         }
-        string[] names=["login","debug","app-server","sandbox","resume","fork","update","exec","features","mcp","plugin","review"];
+        string[] names=["login","logout","debug","app-server","sandbox","resume","fork","update","exec","features","mcp","plugin","review"];
         var details=names.ToDictionary(n=>n,n=>Sub(n));
         await Task.WhenAll(details.Values);
         string Info(string n)=>details[n].Result;
@@ -145,6 +145,7 @@ public sealed class CapabilityEngine(string root)
         void Add(string name,bool value){if(value)available.Add(name);}
         foreach(var name in names) Add(name,Info(name).Length>0);
         Add("login status",Subcommand("login","status") && (await Sub("login","status")).Length>0);
+        Add("logout",Info("logout").Length>0);
         Add("device login",Offers("login","--device-auth"));
         Add("key via stdin",Offers("login","--with-api-key"));
         bool stdio=Offers("app-server","--listen") && Info("app-server").Contains("stdio://");

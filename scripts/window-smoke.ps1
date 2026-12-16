@@ -3,6 +3,8 @@ param(
     [Parameter(Mandatory)][string]$Report,
     [string]$CaptureDirectory,
     [switch]$MachinePath,
+    [switch]$FirstStart,
+    [string]$PackageCache,
     [switch]$CheckUpdates,
     [switch]$ExerciseLaunch
 )
@@ -78,7 +80,12 @@ $root=Join-Path ([IO.Path]::GetTempPath()) ('COG-window-'+[guid]::NewGuid().ToSt
 $profileDir=New-Item -ItemType Directory -Path (Join-Path $root 'profile') -Force
 $homeDir=New-Item -ItemType Directory -Path (Join-Path $root 'empty-home') -Force
 $project=New-Item -ItemType Directory -Path (Join-Path $root 'Orion München') -Force
-@{WorkingDirectory=$project.FullName;CodexHome=$homeDir.FullName;DarkTheme=$true;ExpertMode=$false;PollSeconds=90} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $profileDir 'settings.json')
+if(!$FirstStart){
+    @{WorkingDirectory=$project.FullName;CodexHome=$homeDir.FullName;DarkTheme=$true;ExpertMode=$false;PollSeconds=90} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $profileDir 'settings.json')
+}elseif($PackageCache){
+    $to=New-Item -ItemType Directory -Path (Join-Path $profileDir 'downloads')
+    Get-ChildItem -LiteralPath $PackageCache -File|Where-Object {$_.Name -match '^[a-f0-9]{64,128}\.(tgz|package)$'}|ForEach-Object {Copy-Item -LiteralPath $_.FullName -Destination $to.FullName}
+}
 $info=[Diagnostics.ProcessStartInfo]::new($source)
 $info.UseShellExecute=$false
 $info.WorkingDirectory=$project.FullName
@@ -86,6 +93,11 @@ $info.ArgumentList.Add('--profile');$info.ArgumentList.Add($profileDir.FullName)
 $info.Environment['CODEX_HOME']=$homeDir.FullName
 foreach($name in 'OPENAI_API_KEY','CODEX_API_KEY','CODEX_ACCESS_TOKEN'){$null=$info.Environment.Remove($name)}
 if($MachinePath){$info.Environment['PATH']=[Environment]::GetEnvironmentVariable('PATH','Machine')}
+if($FirstStart){
+    $info.ArgumentList.Add('--private-tools')
+    $info.Environment['PATH']=[Environment]::SystemDirectory
+    foreach($name in 'NPM_CONFIG_PREFIX','NODE_PATH','CODEX_PATH','JAVA_HOME','RUSTUP_HOME','ANDROID_HOME','ANDROID_SDK_ROOT','CARGO_HOME'){$null=$info.Environment.Remove($name)}
+}
 $before=@(Get-Process codex -ErrorAction SilentlyContinue|ForEach-Object {"$($_.Id)-$($_.StartTime.Ticks)"})
 $watch=[Diagnostics.Stopwatch]::StartNew()
 $app=[Diagnostics.Process]::Start($info)
@@ -94,11 +106,33 @@ try {
     $firstPaint=$watch.ElapsedMilliseconds
     $window=[Windows.Automation.AutomationElement]::FromHandle($handle)
     Test-CogResult 'Native main window is responsive' ($app.Responding -and $window.Current.Name.StartsWith('COG 3.0'))
+    if($FirstStart){
+        $null=Wait-CogEvent { (Get-CogText 'Operation') -match 'Local checks complete' } 60
+        Test-CogResult 'Empty private profile opens usable Installation Center' ((Get-CogElement 'CompleteSetup').Current.IsEnabled)
+        Save-CogView 'first-start'
+        Invoke-CogButton 'CompleteSetup'
+        $null=Wait-CogEvent { (Get-CogElement 'ApproveSetup').Current.IsEnabled } 125
+        $plan=Get-CogText 'PlanText'
+        Test-CogResult 'Plan contains only private Codex, Node and ACP packages' ($plan.Contains((Join-Path $profileDir 'runtimes')) -and $plan.Contains('Codex ACP') -and $plan.Contains('Node.js') -and $plan.Contains('OpenAI releases') -and !$plan.Contains('WinGet') -and [regex]::Matches($plan,'→ ').Count -eq 3)
+        Save-CogView 'plan'
+        Invoke-CogButton 'ApproveSetup'
+        $null=Wait-CogEvent { (Get-CogText 'Operation') -match 'Verified 3 component' } 600
+        Test-CogResult 'One approved plan installs and validates real packages on a restricted PATH' ($app.Responding -and [IO.File]::Exists((Join-Path $profileDir 'state\installation.dpapi')))
+        Save-CogView 'installed'
+        Select-CogPage 15
+        $null=Wait-CogEvent { (Get-CogElement 'TestAcp').Current.IsEnabled }
+        Invoke-CogButton 'TestAcp'
+        $null=Wait-CogEvent { (Get-CogText 'Result') -match 'protocol 1' } 60
+        Test-CogResult 'ACP negotiates without a signed-in profile' ((Get-CogText 'Result') -match 'session/list')
+        Save-CogView 'acp'
+        Select-CogPage 0
+        (Get-CogElement 'WorkingPath').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($project.FullName)
+    }
     $null=Wait-CogEvent { Get-CogElement 'TerminalButton' }
     Test-CogResult 'Home available during asynchronous checks' ((Get-CogElement 'TerminalButton').Current.IsEnabled)
     $null=Wait-CogEvent { (Get-CogText 'ReadyLabel') -eq 'CODEX CLI READY' }
     $ready=$watch.ElapsedMilliseconds
-    Test-CogResult 'Automatic Codex readiness' ($ready -lt 25000)
+    Test-CogResult 'Automatic Codex readiness' ($FirstStart -or $ready -lt 25000)
     $null=Wait-CogEvent { (Get-CogText 'CheckedText') -like 'Checked *' } 55
     Save-CogView 'home'
     Select-CogPage 1
@@ -116,7 +150,11 @@ try {
     (Get-CogElement 'Expert').GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
     Select-CogPage 12
     Test-CogResult 'Codex field populated by a verified public launcher' ((Get-CogText 'CodexPathBox') -match 'codex\.(ps1|cmd|js|exe)$')
-    Test-CogResult 'PowerShell field resolves the real executable' ((Get-CogText 'PowerShellPathBox') -match '\\pwsh.exe$' -and (Get-CogText 'PowerShellPathBox') -notlike '*AppData\Local\Microsoft\WindowsApps\*')
+    if($FirstStart){
+        Test-CogResult 'Managed CLI works without PowerShell 7' (!(Get-CogText 'PowerShellPathBox') -and (Get-CogText 'CodexPathBox').StartsWith($profileDir.FullName))
+    }else{
+        Test-CogResult 'PowerShell field resolves the real executable' ((Get-CogText 'PowerShellPathBox') -match '\\pwsh.exe$' -and (Get-CogText 'PowerShellPathBox') -notlike '*AppData\Local\Microsoft\WindowsApps\*')
+    }
     $null=Wait-CogEvent { (Get-CogText 'BrowserName') -match 'Microsoft Edge' }
     Test-CogResult 'Microsoft Edge is labeled correctly' $true
     Save-CogView 'settings'
@@ -195,6 +233,6 @@ finally {
     $clean=$app.HasExited -and $app.ExitCode -eq 0
     $app.Dispose()
     $null=New-Item -ItemType Directory -Force -Path (Split-Path -Parent ([IO.Path]::GetFullPath($Report)))
-    [pscustomobject]@{dateUtc=[datetime]::UtcNow.ToString('o');machinePath=[bool]$MachinePath;windowMs=$firstPaint;cliReadyMs=$ready;checks=$checks} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $Report
+    [pscustomobject]@{dateUtc=[datetime]::UtcNow.ToString('o');machinePath=[bool]$MachinePath;isolatedFirstStart=[bool]$FirstStart;cachedDownloads=[bool]$PackageCache;windowMs=$firstPaint;cliReadyMs=$ready;checks=$checks} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $Report
 }
 if(!$clean){throw 'COG did not exit normally.'}

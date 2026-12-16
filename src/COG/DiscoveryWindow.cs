@@ -24,7 +24,7 @@ public partial class MainWindow
         firstRun=false;
         CheckedText.Text="Checked "+DateTime.Now.ToString("HH:mm");
         Event(Activity.Refreshed,unverifiedSettings!=""?unverifiedSettings:cli==null
-            ?"Codex CLI is unavailable. Check the executable in Expert settings or retry."
+            ?"Codex CLI is unavailable. Open Installation Center or retry."
             :"Local checks complete. You can open Codex.");
         ApplyMonitor();
         if(Navigation.SelectedIndex==8 || settings.MonitorEnabled) await CheckGuardian();
@@ -35,8 +35,8 @@ public partial class MainWindow
         {
             (string name,string? path)=key switch
             {
-                Instrument.Git=>("Git",Discovery.OnPath("git.exe").FirstOrDefault()),
-                Instrument.GitHub=>("GitHub CLI",Discovery.OnPath("gh.exe").FirstOrDefault()),
+                Instrument.Git=>("Git",InstallStore.Preferred(ToolId.Git)??Discovery.OnPath("git.exe").FirstOrDefault()),
+                Instrument.GitHub=>("GitHub CLI",InstallStore.Preferred(ToolId.GitHub)??Discovery.OnPath("gh.exe").FirstOrDefault()),
                 Instrument.Node=>("Node.js",Discovery.NodePath()),
                 Instrument.Npm=>("NPM",Discovery.NpmPath()),
                 _=>throw new ArgumentException()
