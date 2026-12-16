@@ -46,10 +46,13 @@ internal static partial class Program
             !location.StartsWith(prefix,StringComparison.OrdinalIgnoreCase) || index.Location!=location ||
             index.Versions.Count==0 || index.Versions.Any(r=>r.Directory!=InstallStore.VersionPath(location,r.Id,r.Key)))
             throw new InvalidOperationException("The private QA installation location changed.");
-        var receipts=index.Versions.OrderBy(r=>r.Id switch
-        {
-            ToolId.Acp=>0,ToolId.Kotlin or ToolId.Gradle=>1,ToolId.Codex=>2,ToolId.Npm=>3,ToolId.Node or ToolId.Java=>5,_=>4
-        }).ToArray();
+        var supported=index.Versions.Select(r=>r.Id).Distinct().ToHashSet();
+        var order=InstallPlanner.Order(supported,id=>index.Versions.Where(r=>r.Id==id)
+            .SelectMany(r=>r.Dependencies).Where(supported.Contains).Distinct().ToArray());
+        var receipts=order.Reverse().SelectMany(id=>index.Versions.Where(r=>r.Id==id)).ToArray();
+        if(supported.Contains(ToolId.Flutter) && index.Selected(ToolId.Git) is {} git)
+            await MustFail<InvalidOperationException>(()=>engine.Remove(git.Key,cancel),
+                "The installer preserves Git while the private Flutter release depends on it","referenced by a dependency");
         foreach(var receipt in receipts)
         {
             if(InstallFiles.Contents(receipt.Directory).Any(p=>Path.GetExtension(p).ToLowerInvariant() is ".sqlite" or ".sqlite3" or ".db"))

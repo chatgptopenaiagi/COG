@@ -81,7 +81,7 @@ internal static class Program
             $mode=Get-Content -LiteralPath (Join-Path $env:CODEX_HOME 'scenario.txt') -Raw
             $marker=Join-Path $env:CODEX_HOME 'signed-in.marker'
             if($Rest -contains 'status'){
-                if($mode -eq 'already' -or (Test-Path -LiteralPath $marker)){Write-Output 'Logged in using ChatGPT';exit 0}
+                if($mode -in 'already','change' -or (Test-Path -LiteralPath $marker)){Write-Output 'Logged in using ChatGPT';exit 0}
                 Write-Output 'Not logged in';exit 1
             }
             [Console]::Out.WriteLine(([char]27)+'[1;32m'+('AB12'+'-'+'CD345')+([char]27)+'[0m')
@@ -93,7 +93,7 @@ internal static class Program
             Set-Content -LiteralPath $marker -Value 'synthetic success'
             exit 0
             """);
-        foreach (string mode in new[] { "success", "cancel", "expire", "fail", "retry", "already" })
+        foreach (string mode in new[] { "success", "cancel", "expire", "fail", "retry", "already", "change" })
         {
             string home = Path.Combine(root, mode); Directory.CreateDirectory(home); File.WriteAllText(Path.Combine(home, "scenario.txt"), mode);
             var settings = new Settings { CodexPath = fixture, PowerShellPath = shell, CodexHome = home, WorkingDirectory = root };
@@ -102,7 +102,7 @@ internal static class Program
             string? localClipboard=null;
             var clipboard=new TemporaryCodeClipboard(()=>localClipboard,text=>localClipboard=text,()=>localClipboard=null);
             var window = new DeviceLoginWindow(settings, login, fileCredentials: true,codeClipboard:clipboard,
-                viewerExecutable:Path.Combine(installedRoot??AppContext.BaseDirectory,"COG.exe"));
+                viewerExecutable:Path.Combine(installedRoot??AppContext.BaseDirectory,"COG.exe"),replaceExisting:mode=="change");
             window.Title="COG test • synthetic device code • no sign-in";
             window.ShowActivated=false;
             window.ShowInTaskbar=false;

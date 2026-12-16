@@ -2,7 +2,7 @@
  Title="COG — Sign in with ChatGPT" Width="680" Height="580" MinWidth="600" MinHeight="530" Style="{StaticResource {x:Type Window}}" WindowStartupLocation="CenterOwner" AutomationProperties.AutomationId="DeviceLoginWindow">
  <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="32">
   <TextBlock Text="Sign in with ChatGPT" Style="{StaticResource Heading}"/>
-  <TextBlock Text="Use this code only for your own sign-in at auth.openai.com/codex/device. You can use another device." Foreground="{DynamicResource Ink}" Margin="0,0,0,22"/>
+  <TextBlock Text="Use this code only for your own sign-in at auth.openai.com/codex/device. Keep the optional terminal out of screen shares and recordings." TextWrapping="Wrap" Foreground="{DynamicResource Ink}" Margin="0,0,0,22"/>
   <Border Style="{StaticResource Card}" Background="#132F3E"><StackPanel>
    <TextBlock Text="YOUR DEVICE CODE" Foreground="#B0C9D2" FontSize="12" HorizontalAlignment="Center"/>
    <TextBlock x:Name="CodeText" Text="—" FontFamily="Consolas" FontSize="48" FontWeight="Bold" Foreground="#65DBCC" HorizontalAlignment="Center" Margin="0,12" AutomationProperties.AutomationId="DeviceCode"/>

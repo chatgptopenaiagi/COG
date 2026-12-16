@@ -80,6 +80,11 @@ internal static class DeviceLoginTests
             if (pair.Item1 is "success" or "stderr") check("ANSI-free code from " + pair.Item1, updates.Any(update => update.Code == "AB12-CD345") && result.StatusExitCode == 0);
             if (pair.Item1 == "success") check("Explicit device authentication state sequence", new[] { DeviceLoginState.NotLoggedIn, DeviceLoginState.StartingLogin, DeviceLoginState.WaitingForCode, DeviceLoginState.CodeReady, DeviceLoginState.WaitingForHumanAuthorization, DeviceLoginState.VerifyingLogin, DeviceLoginState.Authenticated }.All(state => updates.Any(update => update.State == state)));
         }
+        var replacement=Configure("already");
+        var changed=await coordinator.StartDevice(replacement,replaceExisting:true);
+        var replacementCalls=File.ReadAllLines(Path.Combine(replacement.CodexHome,"calls.txt"));
+        check("An explicit account change uses a fresh device authorization without logging out first",
+            changed.State==DeviceLoginState.Succeeded && replacementCalls.SequenceEqual(["login status","login --device-auth","login status"]));
         var pending = Configure("hang"); var codeReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var attempt = coordinator.StartDevice(pending, new InlineProgress(update => { if (update.Code is not null) codeReady.TrySetResult(); }));
         await codeReady.Task.WaitAsync(TimeSpan.FromSeconds(20));

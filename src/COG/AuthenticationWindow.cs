@@ -68,13 +68,15 @@ public partial class MainWindow
             if(selected==null || !await VerifyForAction() || !LoginMode.Items.Contains(selected))return;
             var copy=Discovery.ProbeSettings(settings,settings.CodexPath);
             bool device=selected==DeviceMethod;
-            if(!Confirm($"Start official {selected} sign-in for this Codex home?\n\n{copy.CodexHome}\n\nYou complete the authorization. Signing in may replace existing credentials."))return;
+            bool change=sender==ChangeUser;
+            string action=change?"Start a fresh sign-in to change the account?":"Start official Codex sign-in?";
+            if(!Confirm($"{action}\n\n{selected}\n{copy.CodexHome}\n\nChoose your account on OpenAI’s sign-in page. Completing authorization can replace saved credentials and affect other sessions using this home."))return;
             LoginButton.IsEnabled=false;UseKeyButton.IsEnabled=false;
             readiness.Cancel(Instrument.Authentication);
             Event(Activity.LoginStarted,"Complete the official Codex authorization.");
             if(device)
             {
-                deviceWindow=new DeviceLoginWindow(copy,login){Owner=this};
+                deviceWindow=new DeviceLoginWindow(copy,login,replaceExisting:change){Owner=this};
                 var closed=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 deviceWindow.Closed+=(_,_)=>closed.TrySetResult();
                 deviceWindow.Show();

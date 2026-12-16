@@ -9,6 +9,7 @@ public partial class DeviceLoginWindow : Window
     private readonly LoginCoordinator coordinator;
     private readonly Settings settings;
     private readonly bool fileCredentials;
+    private readonly bool replaceExisting;
     private readonly CancellationTokenSource closed = new();
     private readonly DispatcherTimer countdown = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer clipboardTimer = new() { Interval = TimeSpan.FromSeconds(30) };
@@ -23,16 +24,27 @@ public partial class DeviceLoginWindow : Window
     public DeviceLoginResult? Result { get; private set; }
     public int? BrowserProcessId { get; private set; }
     public DeviceLoginWindow(Settings settings, LoginCoordinator coordinator, bool fileCredentials = false,
-        TemporaryCodeClipboard? codeClipboard = null, string? viewerExecutable = null)
+        TemporaryCodeClipboard? codeClipboard = null, string? viewerExecutable = null, bool replaceExisting = false)
     {
         InitializeComponent(); this.settings = settings; this.coordinator = coordinator; this.fileCredentials = fileCredentials;
+        this.replaceExisting=replaceExisting;
         var sensitive=new PrivateClipboard();
         clipboard=codeClipboard ?? new(sensitive.ReadOwned,sensitive.Write,sensitive.Clear);
         // A self-contained EXE can be renamed. Never pick up an unrelated sibling COG.exe.
         this.viewerExecutable=viewerExecutable??Environment.ProcessPath;
         TerminalButton.IsEnabled=System.IO.File.Exists(settings.PowerShellPath);
         HomeText.Text = settings.CodexHome;
-        Loaded += async (_, _) => { SensitiveWindow.Protect(this,true); await Run(); };
+        Loaded += async (_, _) =>
+        {
+            if(!SensitiveWindow.Protect(this,true))
+            {
+                Apply(new(DeviceLoginState.Failed));
+                StateText.Text="Windows could not exclude this dialog from capture. No device code was requested. Use the Windows default browser method.";
+                completion.TrySetResult(null);
+                return;
+            }
+            await Run();
+        };
         countdown.Tick += (_, _) => Tick();
         clipboardTimer.Tick += (_, _) => ClearClipboard();
         Closing += (_, _) => { isClosed = true; closed.Cancel(); coordinator.Cancel(); Cleanup(); };
@@ -42,7 +54,7 @@ public partial class DeviceLoginWindow : Window
         countdown.Start();
         try
         {
-            var progress=new Progress<DeviceLoginUpdate>(Apply); Result=await Task.Run(()=>coordinator.StartDevice(settings,progress,fileCredentials,closed.Token));
+            var progress=new Progress<DeviceLoginUpdate>(Apply); Result=await Task.Run(()=>coordinator.StartDevice(settings,progress,fileCredentials,closed.Token,replaceExisting:replaceExisting));
             if (!isClosed) Apply(new(Result.State));
         }
         catch { if (!isClosed) Apply(new(DeviceLoginState.Failed)); }
@@ -65,7 +77,8 @@ public partial class DeviceLoginWindow : Window
             DeviceLoginState.Starting => "Requesting a new code from the official Codex CLI…",
             DeviceLoginState.AwaitingAuthorization => "Waiting for authorization in your browser.",
             DeviceLoginState.Verifying => "Verifying login in this same Codex home…",
-            DeviceLoginState.Succeeded => "Signed in with ChatGPT. Verified by the official Codex CLI.",
+            DeviceLoginState.Succeeded => replaceExisting?"The CLI confirmed ChatGPT sign-in. Check the selected account in Codex.":
+                "Signed in with ChatGPT. Verified by the official Codex CLI.",
             DeviceLoginState.AlreadyAuthenticated => "This Codex home is already signed in with ChatGPT. No new login was started.",
             DeviceLoginState.Cancelled => "Login cancelled. Start a new attempt when you are ready.",
             DeviceLoginState.Expired => "This code expired. Close this dialog and start a new login.",

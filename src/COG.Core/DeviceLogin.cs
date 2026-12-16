@@ -91,13 +91,12 @@ public sealed partial class LoginCoordinator
 {
     private volatile bool userCancelled;
     public async Task<DeviceLoginResult> StartDevice(Settings source, IProgress<DeviceLoginUpdate>? progress = null,
-        bool fileCredentials = false, CancellationToken token = default, TimeSpan? maximumDuration = null)
+        bool fileCredentials = false, CancellationToken token = default, TimeSpan? maximumDuration = null,
+        bool replaceExisting = false)
     {
         if (Interlocked.CompareExchange(ref active, 1, 0) != 0) throw new InvalidOperationException("A login is already in progress.");
         // Freeze the context for login and verification even if the caller changes its Settings object.
-        var settings = new Settings { CodexPath = source.CodexPath, PowerShellPath = source.PowerShellPath,
-            CodexHome = source.CodexHome, WorkingDirectory = source.WorkingDirectory,
-            BrowserPath = source.BrowserPath, UngoogledConfirmed = source.UngoogledConfirmed };
+        var settings = source.Snapshot();
         var stdoutParser = new DeviceOutputParser(); var stderrParser = new DeviceOutputParser();
         var sync = new object(); string? currentCode = null; bool finished = false; bool formatTimeout = false;
         using var codeDeadline = new Timer(_ => { lock (sync) { if (!finished && currentCode is null) { formatTimeout = true; timeout?.Cancel(); } } }, null, Timeout.Infinite, Timeout.Infinite);
@@ -144,9 +143,9 @@ public sealed partial class LoginCoordinator
             var initial = await Processes.Run(Processes.Codex(settings, false, Arguments("login", "status")), 15, timeout.Token);
             timeout.Token.ThrowIfCancellationRequested();
             var initialAuth = AuthStatus.Parse(initial);
-            if (initialAuth.State == AuthState.ChatGpt) { statusExit = initial.ExitCode; return Result(DeviceLoginState.AlreadyAuthenticated, AuthState.ChatGpt); }
+            if (!replaceExisting && initialAuth.State == AuthState.ChatGpt) { statusExit = initial.ExitCode; return Result(DeviceLoginState.AlreadyAuthenticated, AuthState.ChatGpt); }
             if (initialAuth.State == AuthState.Error) { statusExit = initial.ExitCode; return Result(DeviceLoginState.Failed); }
-            Report(DeviceLoginState.NotLoggedIn);
+            if (initialAuth.State==AuthState.Unauthenticated)Report(DeviceLoginState.NotLoggedIn);
             Report(DeviceLoginState.Starting);
             var info = Processes.Codex(settings, false, Arguments("login", "--device-auth"));
             info.Environment["NO_COLOR"] = "1"; info.Environment["TERM"] = "dumb";
