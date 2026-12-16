@@ -144,14 +144,14 @@ sealed class SystemsProvider:ProviderBase
             ("tensorrt","TensorRT","nvinfer_*.dll"),("opencl","OpenCL","OpenCL.dll"),("oneapi","Intel oneAPI","icx.exe|sycl*.dll"),
             ("rocm","AMD ROCm","amdhip64*.dll|hipcc.exe")})
             yield return Define(id,name,gpu,id switch {"oneapi"=>"Intel","rocm"=>"AMD","opencl"=>"Khronos",_=>"NVIDIA"},files,
-                id switch {"oneapi"=>"www.intel.com/oneapi","rocm"=>"rocm.docs.amd.com/","opencl"=>"www.khronos.org/opencl/",_=>nvidia},
+                id switch {"oneapi"=>"www.intel.com/content/www/us/en/docs/oneapi-toolkit/installation-guide-windows/latest/overview.html","rocm"=>"rocm.docs.amd.com/","opencl"=>"www.khronos.org/opencl/",_=>nvidia},
                 activation:ActivationKind.Metadata);
         yield return Define("sqlite","SQLite",db,"SQLite","sqlite3.exe","sqlite.org/cli.html",ToolId.Sqlite,Workload.SQLite,"--version");
         yield return Define("psql","PostgreSQL",db,"PostgreSQL","psql.exe|postgres.exe|pg_config.exe","www.postgresql.org/docs/",diagnostic:"--version");
         yield return Define("mysql","MySQL",db,"Oracle","mysql.exe","dev.mysql.com/doc/",diagnostic:"--version");
         yield return Define("mariadb","MariaDB",db,"MariaDB","mariadb.exe","mariadb.com/docs/",diagnostic:"--version");
         yield return Define("sqlserver","SQL Server",db,"Microsoft","sqlservr.exe",ms+"sql/",activation:ActivationKind.Metadata);
-        yield return Define("sqlcmd","SQL command-line client",db,"Microsoft","sqlcmd.exe",ms+"sql/tools/sqlcmd/",diagnostic:"-?");
+        yield return Define("sqlcmd","SQL command-line client",db,"Microsoft","sqlcmd.exe",ms+"sql/tools/sqlcmd/sqlcmd-utility",diagnostic:"-?");
         yield return Define("odbc","ODBC driver",db,"ODBC","","learn.microsoft.com/sql/odbc/",activation:ActivationKind.Metadata);
         yield return Define("db-sdk","Database SDK",db,"Client library","sqlite3.h|libpq-fe.h|mysql.h|sql.h|sqlncli.h",ms+"sql/",activation:ActivationKind.Metadata);
         yield return Define("apache","Apache HTTP Server",web,"Apache","httpd.exe","httpd.apache.org/",diagnostic:"-v");

@@ -374,6 +374,11 @@ internal static partial class Program
         Check(!EvidenceText.Clean("line\nAuthorization: Bearer "+privateToken+"\ntoken="+privateToken).Contains(privateToken),
             "Command evidence with sensitive fields is withheld");
         Check(DevelopmentReports.Providers().Rows.Length==DevelopmentCatalog.Items.Count,"Provider report lists every compiled definition");
+        Check(DevelopmentCatalog.Items.Values.All(tool=>Uri.TryCreate(tool.Docs,UriKind.Absolute,out var page) &&
+            page.Scheme=="https" && !page.IsLoopback && page.IsDefaultPort && page.UserInfo.Length==0),
+            "Provider documentation uses public HTTPS addresses without credentials");
+        Check(DevelopmentCatalog.Get("sqlcmd").Docs.EndsWith("/sql/tools/sqlcmd/sqlcmd-utility",StringComparison.Ordinal),
+            "SQL command help points to the specific utility guide");
         cancel.ThrowIfCancellationRequested();
     }
 }

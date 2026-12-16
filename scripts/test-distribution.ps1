@@ -148,6 +148,10 @@ function Invoke-CogSetupTest([switch]$Upgrade) {
         & $ui --installed $destination $report
         Assert-CogDistribution 'Installed COG and COG.Core assemblies passed the WPF suite' (
             $LASTEXITCODE -eq 0 -and (Get-Content -LiteralPath $report -Raw|ConvertFrom-Json).failures -eq 0)
+        $offline=Join-Path $output 'offline-ui.json'
+        & $ui --installed $destination $offline --offline-setup
+        Assert-CogDistribution 'Installed first-start window handled simulated publisher and proxy failures' (
+            $LASTEXITCODE -eq 0 -and (Get-Content -LiteralPath $offline -Raw|ConvertFrom-Json).failures -eq 0)
         Confirm-CogPayload $destination 'Setup'
     }
     catch{$primaryFailure=$_; throw}

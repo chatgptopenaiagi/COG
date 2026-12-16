@@ -20,7 +20,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         if (args.Length == 3 && args[0] == "--probe-terminal") return Probe(int.Parse(args[1]), args[2]);
-        if (args.Length == 3 && args[0] == "--installed")
+        if (args.Length is 3 or 4 && args[0] == "--installed")
         {
             installedRoot = Path.GetFullPath(args[1]);
             AssemblyLoadContext.Default.Resolving += (_, name) =>
@@ -29,7 +29,7 @@ internal static class Program
                 string candidate = Path.Combine(installedRoot, name.Name + ".dll");
                 return File.Exists(candidate) ? AssemblyLoadContext.Default.LoadFromAssemblyPath(candidate) : null;
             };
-            args = [args[2]];
+            args = args[2..];
         }
         return StartTests(args);
     }
@@ -48,7 +48,21 @@ internal static class Program
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/COG;component/Styles.xaml") });
         app.Startup += async (_, _) =>
         {
-            try { if(!mainOnly)await Run(root); await GuardianUiTests.Run(root, (await Discovery.PowerShell()).First(p => p.Eligible).Path, Check); }
+            try
+            {
+                if(args.Contains("--offline-setup"))
+                {
+                    if(installedRoot is not null)
+                        Check("Network fixture uses the installed application and core",new[]{typeof(InstallationCenter),typeof(PackageTransport)}
+                            .All(t=>StringComparer.OrdinalIgnoreCase.Equals(Path.GetDirectoryName(t.Assembly.Location),installedRoot)));
+                    await GuardianUiTests.OfflineSetup(Check);
+                }
+                else
+                {
+                    if(!mainOnly)await Run(root);
+                    await GuardianUiTests.Run(root, (await Discovery.PowerShell()).First(p => p.Eligible).Path, Check);
+                }
+            }
             catch (Exception ex) { Check("Unexpected UI fixture error: " + ex.GetType().Name, false); Console.Error.WriteLine(ex.StackTrace); }
             finally
             {

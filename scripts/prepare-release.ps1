@@ -52,6 +52,7 @@ try {
         $windows[$kind]=[ordered]@{checks=$total;firstWindowMs=$window.windowMs;readyMs=$window.cliReadyMs}
     }
     $ui=Read-CogReport $dist.Directory 'installed-ui.json'
+    $offline=Read-CogReport $dist.Directory 'offline-ui.json'
     $core=Read-CogReport $dist.Directory 'COG.Tests.json'
     $checks=Read-CogReport $dist.Directory 'COG.InstallTests.json'
     $live=Read-CogReport $dist.Directory 'COG.LiveTests.json'
@@ -59,6 +60,8 @@ try {
         throw 'Missing or failed installed regression evidence.'
     }
     $counts.installedWpf=Test-CogCheckList $ui.checks 'installed WPF'
+    $counts.networkFixture=Test-CogCheckList $offline.checks 'installed network fixture'
+    if($offline.failures -ne 0 -or $counts.networkFixture -lt 13){throw 'Incomplete WPF setup failure tests.'}
     $counts.core=Test-CogCheckList $core.results 'core'
     $counts.isolated=$checks.checks
     $counts.liveCli=0
