@@ -1,18 +1,81 @@
-param([string]$Iscc = "$PSScriptRoot\..\artifacts\inno\ISCC.exe")
-$ErrorActionPreference = 'Stop'
-Set-Location (Join-Path $PSScriptRoot '..')
-$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
-dotnet run --project tests/COG.Tests -c Release -- artifacts/core-tests.json
-if ($LASTEXITCODE -ne 0) { throw 'Core verification failed' }
-& (Join-Path $PSHOME 'pwsh.exe') -NoProfile -File "$PSScriptRoot\test-publication-audit.ps1"
-if ($LASTEXITCODE -ne 0) { throw 'Publication audit verification failed' }
-dotnet run --project tests/COG.UiTests -c Release -- artifacts/device-ui-tests.json
-if ($LASTEXITCODE -ne 0) { throw 'Native device-login GUI verification failed' }
-dotnet publish src/COG/COG.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish-2.0.0 -p:DebugType=None -p:DebugSymbols=false
-if ($LASTEXITCODE -ne 0) { throw 'Publish failed' }
-if (!(Test-Path -LiteralPath $Iscc)) { throw 'Supply the path to an installed Inno Setup ISCC.exe using -Iscc.' }
-& $Iscc /Q installer/COG.iss
-if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
-Get-FileHash artifacts/release/COG-Setup-2.0.0-win-x64.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  COG-Setup-2.0.0-win-x64.exe" } | Set-Content artifacts/release/SHA256SUMS-2.0.0.txt
-Copy-Item -LiteralPath artifacts/release/COG-Setup-2.0.0-win-x64.exe -Destination artifacts/release/COG-Setup.exe
+# Windows x64, PowerShell 7. Build into a fresh, private staging area.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Iscc,
+    [ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9-]{0,40}$')][string]$RunName='candidate',
+    [string]$ToolLauncher
+)
+$ErrorActionPreference='Stop'
+$root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$compiler=(Resolve-Path -LiteralPath $Iscc).Path
+if($ToolLauncher){$ToolLauncher=(Resolve-Path -LiteralPath $ToolLauncher).Path}
+if(!$IsWindows -or ![Environment]::Is64BitProcess){throw 'Use PowerShell 7 on 64-bit Windows.'}
+if([IO.Path]::GetFileName($compiler) -ne 'ISCC.exe'){throw 'Supply the installed Inno Setup compiler.'}
+$folder=Join-Path $root "artifacts\$RunName"
+if(Test-Path -LiteralPath $folder){throw 'Choose a new RunName. Existing builds are never replaced.'}
+$payload=Join-Path $folder 'publish-3.0.0'
+$release=Join-Path $folder 'release'
+$evidence=Join-Path $folder 'evidence'
+$null=New-Item -ItemType Directory -Path $payload,$release,$evidence
+function Invoke-CogDotNet([string[]]$Arguments){
+    if($ToolLauncher){& $ToolLauncher -Id dotnet -ArgumentList $Arguments}
+    else{& dotnet @Arguments}
+    if($LASTEXITCODE -ne 0){throw 'A .NET build or publish command failed.'}
+}
+Push-Location $root
+try{
+    $tools='COG.Tests','COG.UiTests','COG.LiveTests'
+    foreach($name in $tools){
+        Invoke-CogDotNet @('build',"tests/$name",'-c','Release')
+        $test=Join-Path $folder "harness\$name"
+        $null=New-Item -ItemType Directory -Path $test
+        foreach($extension in '.exe','.dll','.deps.json','.runtimeconfig.json'){
+            Copy-Item -LiteralPath "tests/$name/bin/Release/net10.0-windows/$name$extension" -Destination $test
+        }
+    }
+    Invoke-CogDotNet @('publish','src/COG/COG.csproj','-c','Release','-r','win-x64','--self-contained','true',
+        '-p:DebugType=None','-p:DebugSymbols=false','-o',$payload)
+    $runtime=Get-Content -LiteralPath (Join-Path $payload 'COG.runtimeconfig.json') -Raw | ConvertFrom-Json
+    $assets=Get-Content -LiteralPath 'src/COG/obj/project.assets.json' -Raw | ConvertFrom-Json -AsHashtable
+    foreach($framework in $runtime.runtimeOptions.includedFrameworks){
+        $package=$framework.name.ToLowerInvariant()+'.runtime.win-x64\'+$framework.version
+        $dir=$assets.packageFolders.Keys | ForEach-Object {Join-Path $_ $package} | Where-Object {Test-Path -LiteralPath $_} | Select-Object -First 1
+        if(!$dir){throw 'Runtime pack missing from NuGet cache.'}
+        $license=Get-ChildItem -LiteralPath $dir -File -Filter 'LICENSE*' | Select-Object -First 1
+        if(!$license){throw 'Missing runtime license.'}
+        Copy-Item -LiteralPath $license.FullName -Destination (Join-Path $payload ($framework.name+'.LICENSE.txt'))
+        $notices=Join-Path $dir 'THIRD-PARTY-NOTICES.TXT'
+        if(Test-Path -LiteralPath $notices){Copy-Item -LiteralPath $notices -Destination (Join-Path $payload ($framework.name+'.THIRD-PARTY-NOTICES.txt'))}
+    }
+    if((Get-Item (Join-Path $payload 'COG.exe')).VersionInfo.ProductVersion -ne '3.0.0'){throw 'Unexpected product version.'}
+    $files=@(Get-ChildItem -LiteralPath $payload -Recurse -File -Force|Sort-Object FullName|ForEach-Object{
+        $rel=[IO.Path]::GetRelativePath($payload,$_.FullName).Replace('\','/')
+        if($_.Extension -notin '.dll','.json','.exe','.txt' -or
+            ($_.Extension -eq '.exe' -and $_.Name -notin 'COG.exe','createdump.exe') -or
+            ($_.Extension -eq '.json' -and $_.Name -notin 'COG.deps.json','COG.runtimeconfig.json') -or
+            ($_.Extension -eq '.txt' -and $_.Name -notmatch '^Microsoft\.(WindowsDesktop|NETCore)\.App\.(LICENSE|THIRD-PARTY-NOTICES)\.txt$') -or
+            $rel -match 'codex|\.codex|\.dpapi|test[s]?\.exe|browser-profile|^settings\.json$'){throw "Unexpected file in application payload $rel"}
+        [pscustomobject]@{name=$rel;length=$_.Length;sha256=(Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant()}
+    })
+    $files | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $evidence 'payload.json') -Encoding utf8NoBOM
+    $source=@(Get-ChildItem -LiteralPath 'src','installer','tests' -Recurse -File -Force |
+        Where-Object {$_.FullName -notmatch '\\(bin|obj)\\'} ) + @(Get-Item 'Directory.Build.props','global.json','scripts/build.ps1')
+    $source | ForEach-Object {
+        [pscustomobject]@{name=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/');sha256=(Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant()}
+    } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'inputs.json') -Encoding utf8NoBOM
+    $zip=Join-Path $release 'COG-Portable-3.0.0-win-x64.zip'
+    [IO.Compression.ZipFile]::CreateFromDirectory($payload,$zip,[IO.Compression.CompressionLevel]::Optimal,$false)
+    & $compiler /Q ('/O'+$release) ('/DPayload='+$payload) 'installer\COG.iss'
+    if($LASTEXITCODE -ne 0){throw 'Inno Setup compilation failed.'}
+    $setup=Join-Path $release 'COG-Setup-3.0.0-win-x64.exe'
+    Copy-Item -LiteralPath $setup -Destination (Join-Path $folder 'COG-Setup.exe')
+    [pscustomobject]@{version='3.0.0';utc=[datetime]::UtcNow.ToString('o');rid='win-x64';payloadCount=$files.Count
+        frameworks=$runtime.runtimeOptions.includedFrameworks;setupSha256=(Get-FileHash -LiteralPath $setup).Hash.ToLowerInvariant()
+        portableSha256=(Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()
+        compilerSha256=(Get-FileHash -LiteralPath $compiler).Hash.ToLowerInvariant()
+        manifestSha256=(Get-FileHash -LiteralPath (Join-Path $evidence 'payload.json')).Hash.ToLowerInvariant()
+    } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $evidence 'build.json') -Encoding utf8NoBOM
+    Write-Output "Staged $($files.Count) files. Run test-distribution.ps1 before release."
+}
+finally{Pop-Location}
 

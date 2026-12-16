@@ -30,19 +30,22 @@ internal static class Program
             };
             args = [args[2]];
         }
+        bool mainOnly=args.Contains("--window-only");
         string report = Path.GetFullPath(args.FirstOrDefault() ?? "ui-tests.json");
         string root = Path.Combine(Path.GetTempPath(), "COG-ui-tests-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
+        LocalData.SelectProfile(Path.Combine(root,"synthetic-profile"));
+        Environment.SetEnvironmentVariable("CODEX_HOME",Directory.CreateDirectory(Path.Combine(root,"empty-home")).FullName);
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/COG;component/Styles.xaml") });
         app.Startup += async (_, _) =>
         {
-            try { await Run(root); await GuardianUiTests.Run(root, (await Discovery.PowerShell()).First(p => p.Eligible).Path, Check); }
-            catch (Exception ex) { Check("Unexpected UI fixture error: " + ex.GetType().Name, false); }
+            try { if(!mainOnly)await Run(root); await GuardianUiTests.Run(root, (await Discovery.PowerShell()).First(p => p.Eligible).Path, Check); }
+            catch (Exception ex) { Check("Unexpected UI fixture error: " + ex.GetType().Name, false); Console.Error.WriteLine(ex.StackTrace); }
             finally
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(report)!);
                 File.WriteAllText(report, JsonSerializer.Serialize(new { dateUtc = DateTimeOffset.UtcNow, failures, checks = Checks }, new JsonSerializerOptions { WriteIndented = true }));
-                if (root.StartsWith(Path.GetTempPath(), StringComparison.OrdinalIgnoreCase) && Path.GetFileName(root).StartsWith("COG-ui-tests-")) Directory.Delete(root, true);
+                // Retain the disposable test root for local review. Do not remove CLI-managed database files.
                 app.Shutdown(failures == 0 ? 0 : 1);
             }
         };
@@ -59,6 +62,10 @@ internal static class Program
     {
         if (installedRoot is not null) Check("GUI tests execute the installed COG assemblies", Path.GetDirectoryName(typeof(DeviceLoginWindow).Assembly.Location)!.Equals(installedRoot, StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(typeof(LoginCoordinator).Assembly.Location)!.Equals(installedRoot, StringComparison.OrdinalIgnoreCase));
         var shell = (await Discovery.PowerShell()).First(p => p.Eligible).Path;
+        var payload=PrivateClipboard.Payload("synthetic");
+        Check("Sensitive clipboard payload opts out of Windows history and cloud sync",
+            payload.GetText()=="synthetic" && payload.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing") &&
+            payload.GetDataPresent("CanIncludeInClipboardHistory") && payload.GetDataPresent("CanUploadToCloudClipboard"));
         string fixture = Path.Combine(root, "cli-fixture.ps1");
         File.WriteAllText(fixture, """
             param([Parameter(ValueFromRemainingArguments=$true)][string[]]$Rest)
@@ -81,9 +88,21 @@ internal static class Program
         {
             string home = Path.Combine(root, mode); Directory.CreateDirectory(home); File.WriteAllText(Path.Combine(home, "scenario.txt"), mode);
             var settings = new Settings { CodexPath = fixture, PowerShellPath = shell, CodexHome = home, WorkingDirectory = root };
-            if (mode == "success") { settings.BrowserPath = Discovery.Browsers().First(); settings.UngoogledConfirmed = true; }
+            if (mode == "success") settings.BrowserPath = Discovery.Browsers().First();
             using var login = new LoginCoordinator();
-            var window = new DeviceLoginWindow(settings, login, fileCredentials: true);
+            string? localClipboard=null;
+            var clipboard=new TemporaryCodeClipboard(()=>localClipboard,text=>localClipboard=text,()=>localClipboard=null);
+            var window = new DeviceLoginWindow(settings, login, fileCredentials: true,codeClipboard:clipboard);
+            window.Title="COG test • synthetic device code • no sign-in";
+            window.ShowActivated=false;
+            window.ShowInTaskbar=false;
+            window.WindowStartupLocation=WindowStartupLocation.Manual;
+            window.Left=-20000;
+            window.Top=-20000;
+            window.IsHitTestVisible=false;
+            // External navigation is never part of a synthetic authentication test.
+            var handler=typeof(DeviceLoginWindow).GetMethod("OpenBrowser",BindingFlags.NonPublic|BindingFlags.Instance)!;
+            Find<Button>(window,"BrowserButton").Click-=handler.CreateDelegate<RoutedEventHandler>(window);
             try
             {
                 window.Show();
@@ -91,17 +110,15 @@ internal static class Program
                 await Until(() => code.Text == FixtureCode || window.Completion.IsCompleted);
                 if (mode == "success")
                 {
-                    Click(window, "BrowserButton"); await Until(() => window.BrowserProcessId.HasValue);
-                    using var browser = Process.GetProcessById(window.BrowserProcessId!.Value);
-                    await Task.Delay(1000);
-                    Check("Native authorization button launches actual configured Chromium", !browser.HasExited && Directory.Exists(Path.Combine(home, "cog-browser", "browser-profile")));
-                    if (!browser.HasExited) { browser.Kill(true); await browser.WaitForExitAsync(); }
+                    var browser=Browser.DeviceBrowser(settings,Path.Combine(home,"cog-browser"));
+                    Check("Browser launch plan targets only the official device page",browser.FileName==settings.BrowserPath &&
+                        browser.ArgumentList.Last()==DeviceCodeTerminal.AuthorizationUrl && !browser.ArgumentList.Any(a=>a.Contains(FixtureCode)));
                 }
                 if (mode != "already")
                 {
                     Check("Native dialog shows clean nine-character code: " + mode, code.Text == FixtureCode && !code.Text.Contains('\x1b') && code.Text.Replace("-", "").Length == 9 && code.FontSize >= 40);
-                    Check("Dialog exposes authorization control: " + mode, Find<Button>(window, "BrowserButton").IsEnabled);
-                    Click(window, "CopyButton"); Check("Copy Code copies exact displayed value: " + mode, Clipboard.ContainsText() && Clipboard.GetText() == FixtureCode);
+                    Check("Only the chosen browser controls local navigation: " + mode, Find<Button>(window, "BrowserButton").IsEnabled==(mode=="success"));
+                    Click(window, "CopyButton"); Check("Copy Code copies exact displayed value: " + mode, localClipboard == FixtureCode);
                     if (mode == "success")
                     {
                         Click(window, "TerminalButton");
@@ -124,11 +141,11 @@ internal static class Program
                             Console.WriteLine(JsonSerializer.Serialize(new { viewerExited = process.HasExited, writerState = writer.Status.ToString(), writerError = writer.Exception?.InnerException?.GetType().Name }));
                         }
                     }
-                    if (mode == "cancel") { Clipboard.SetText("COG synthetic newer clipboard content"); Click(window, "CancelButton"); }
+                    if (mode == "cancel") { localClipboard="newer content"; Click(window, "CancelButton"); }
                     else if (mode == "success")
                     {
                         await Task.Delay(TimeSpan.FromSeconds(31));
-                        Check("Clipboard timer clears code while login remains pending", !window.Completion.IsCompleted && (!Clipboard.ContainsText() || Clipboard.GetText() != FixtureCode));
+                        Check("Clipboard timer clears code while login remains pending", !window.Completion.IsCompleted && localClipboard==null);
                         File.WriteAllText(Path.Combine(home, "complete.signal"), "complete");
                     }
                     else if (mode != "expire") File.WriteAllText(Path.Combine(home, "complete.signal"), "complete");
@@ -138,8 +155,8 @@ internal static class Program
                 DeviceLoginState expected = mode switch { "cancel" => DeviceLoginState.Cancelled, "expire" => DeviceLoginState.Expired, "fail" => DeviceLoginState.Failed, "already" => DeviceLoginState.AlreadyAuthenticated, _ => DeviceLoginState.Succeeded };
                 Check("Native dialog completion state: " + mode, outcome?.State == expected);
                 Check("Completed dialog clears code and disables copying: " + mode, code.Text == "—" && !Find<Button>(window, "CopyButton").IsEnabled && !Find<Button>(window, "BrowserButton").IsEnabled);
-                if (mode == "cancel") { Check("Cancellation preserves newer user clipboard contents", Clipboard.GetText() == "COG synthetic newer clipboard content"); Clipboard.Clear(); }
-                else Check("Finished attempt clears owned clipboard: " + mode, !Clipboard.ContainsText() || Clipboard.GetText() != FixtureCode);
+                if (mode == "cancel") Check("Cancellation preserves newer clipboard contents", localClipboard=="newer content");
+                else Check("Finished attempt clears owned clipboard: " + mode, localClipboard==null);
             }
             finally { window.Close(); await window.Completion.WaitAsync(TimeSpan.FromSeconds(10)); }
         }

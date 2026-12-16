@@ -106,7 +106,7 @@ public sealed partial class LoginCoordinator
         userCancelled = false;
         void Report(DeviceLoginState state, string? code = null) => progress?.Report(new(state, code, code is null ? null : expiresAt));
         DeviceLoginResult Result(DeviceLoginState state, AuthState auth = AuthState.Error) { lock (sync) { finished = true; Report(state); } return new(state, auth, loginExit, statusExit); }
-        string[] Arguments(params string[] args) => fileCredentials ? ["-c", "cli_auth_credentials_store=\"file\"", .. args] : args;
+        string[] Arguments(params string[] args) => fileCredentials ? ["--config", "cli_auth_credentials_store=file", .. args] : args;
         async Task Read(StreamReader reader, DeviceOutputParser parser, CancellationToken cancellation)
         {
             var buffer = new char[2048]; int count;
@@ -172,7 +172,7 @@ public sealed partial class LoginCoordinator
         catch { return Result(DeviceLoginState.Failed); } // Never propagate secret-bearing CLI output or exception text.
         finally
         {
-            KillCurrent(); current?.Dispose(); current = null;
+            current?.Dispose(); current = null;
             timeout?.Dispose(); timeout = null;
             lock (sync) { finished = true; currentCode = null; stdoutParser.Clear(); stderrParser.Clear(); }
             Interlocked.Exchange(ref active, 0);

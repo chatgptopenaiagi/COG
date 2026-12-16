@@ -79,7 +79,7 @@ try
     Check("PowerShell quoting", Processes.QuotePs("C:\\O'Brien\\$(bad);x") == "'C:\\O''Brien\\$(bad);x'");
     Check("Numeric version ordering", Discovery.ParseVersion("codex-cli 0.169.0") > Discovery.ParseVersion("0.99.0"));
     var shells = await Discovery.PowerShell(); var shell = shells.FirstOrDefault(x => x.Eligible);
-    Check("PowerShell 7.7+ executes", shell is not null);
+    Check("PowerShell 7 or later executes", shell is not null);
     var settings = new Settings { PowerShellPath = shell!.Path, WorkingDirectory = root };
     var codexes = await Discovery.Codex(settings); var codex = codexes.FirstOrDefault(x => x.Eligible);
     Check("Codex version verified", codex is not null); settings.CodexPath = codex!.Path;
@@ -87,10 +87,13 @@ try
     Check("Live auth status recognized", liveAuth.State != AuthState.Error); Console.WriteLine("INFO Existing authentication: " + liveAuth.State);
     var isolated = Path.Combine(root, "codex-empty"); Directory.CreateDirectory(isolated); settings.CodexHome = isolated;
     Check("Empty home is unauthenticated", AuthStatus.Parse(await Processes.Run(Processes.Codex(settings, false, "login", "status"))).State == AuthState.Unauthenticated);
-    var normal = Processes.Terminal(settings, false); var full = Processes.Terminal(settings, true);
+    await HostTests.Run(root,settings,Check);
+    if(args.Contains("--hosts-only"))return failures==0?0:1;
+    await AdaptiveTests.Run(root,settings.Snapshot(),codex,shell,codexes,Check);
+    var normal = AdaptiveTests.Terminal(settings, false); var full = AdaptiveTests.Terminal(settings,true);
     Check("Visible terminal preserves I/O", !normal.CreateNoWindow && !normal.RedirectStandardInput && !normal.RedirectStandardOutput);
-    Check("Normal sandbox explicit", normal.ArgumentList.Last().Contains("'workspace-write'"));
-    Check("Full access preserves approvals", full.ArgumentList.Last().Contains("'danger-full-access'") && full.ArgumentList.Last().Contains("'on-request'") && !full.ArgumentList.Last().Contains("bypass"));
+    Check("Normal sandbox explicit", Processes.Preview(normal).Contains("'workspace-write'"));
+    Check("Full access preserves approvals", Processes.Preview(full).Contains("'danger-full-access'") && Processes.Preview(full).Contains("'on-request'") && !Processes.Preview(full).Contains("bypass"));
     Check("No silent elevation", !normal.UseShellExecute && normal.Verb != "runas");
     Check("Ambient API credentials excluded", !normal.Environment.ContainsKey("OPENAI_API_KEY") && !normal.Environment.ContainsKey("CODEX_ACCESS_TOKEN"));
     var timeoutResult = await Processes.Run(Processes.StartInfo(shell.Path, "-NoProfile", "-Command", "Start-Sleep 20"), 1);
@@ -98,22 +101,21 @@ try
     var holderFile = Path.Combine(root, "holder.pid"); var watch = Stopwatch.StartNew();
     var inheritedPipe = await Processes.Run(Processes.StartInfo(Environment.ProcessPath!, "--spawn-pipe-holder", holderFile), 1);
     Check("Inherited pipe cannot outlive command deadline", inheritedPipe.TimedOut && watch.Elapsed < TimeSpan.FromSeconds(5));
-    if (File.Exists(holderFile)) { try { using var holder = Process.GetProcessById(int.Parse(File.ReadAllText(holderFile))); holder.Kill(true); } catch (ArgumentException) { } }
-    var browsers = Discovery.Browsers(); Check("Chromium discovered", browsers.Count > 0);
+    // The test job bounds its own descendants. Do not act on a PID from a file.
+    var browsers = Discovery.Browsers(); Check("Supported browser discovered", browsers.Count > 0);
     if (browsers.Count > 0)
     {
         settings.BrowserPath = browsers[0]; settings.UngoogledConfirmed = true;
         var browser = Browser.DeviceBrowser(settings, root);
         Check("Selected browser executable", browser.FileName == browsers[0]);
-        Check("Isolated browser profile", browser.ArgumentList.Contains("--user-data-dir=" + Path.Combine(root, "browser-profile")));
+        Check("Isolated browser profile", browser.ArgumentList.Any(a=>a.StartsWith("--user-data-dir=" + Path.Combine(root, "browser-profile"))));
         Check("Official device URL", browser.ArgumentList.Last() == "https://auth.openai.com/codex/device");
         settings.UngoogledConfirmed = false; refused = false;
-        try { Browser.DeviceBrowser(settings, root); } catch (InvalidOperationException) { refused = true; }
-        Check("Unconfirmed browser blocked", refused);
+        Check("No forced Chromium confirmation",Browser.DeviceBrowser(settings,root).FileName==settings.BrowserPath);
     }
     Check("Wrong executable rejected", !Browser.IsChromium(shell.Path));
     Check("Missing browser rejected", !Browser.IsChromium(Path.Combine(root, "chrome.exe")));
-    Check("Standard login default guard", !Browser.CanStandardLogin(settings));
+    Check("Standard login follows Windows default", Browser.CanStandardLogin(settings)==File.Exists(Browser.DefaultHttps()));
     var github = await Github.Check(); Check("Git and gh execute", github.GitVersion != "Missing" && github.GhVersion != "Missing");
     Check("GitHub existing session recognized", github.Authenticated && github.Account.Length > 0);
     Check("GitHub selects the active account", Github.ParseAuth(new(0, "[{\"active\":false,\"login\":\"old-account\",\"state\":\"success\"},{\"active\":true,\"login\":\"current-account\",\"state\":\"success\"}]")).Account == "current-account");
@@ -133,10 +135,10 @@ try
     await DeviceLoginTests.Run(root, shell.Path, Check);
     await GuardianTests.Run(root, shell.Path, Check);
 }
-catch (Exception ex) { Check("Unexpected " + ex.GetType().Name, false); }
+catch (Exception ex) { Console.WriteLine("Failure in " + ex.TargetSite?.Name + " near " + new StackTrace(ex,true).GetFrame(0)?.GetFileLineNumber()); Check("Unexpected " + ex.GetType().Name, false); }
 var report = new { dateUtc = DateTimeOffset.UtcNow, failures, results };
 var output = args.FirstOrDefault() ?? Path.Combine(root, "results.json"); Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
 File.WriteAllText(output, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
 Console.WriteLine($"{results.Count} checks; {failures} failures.");
-if (Path.GetFullPath(root).StartsWith(Path.GetFullPath(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase) && Path.GetFileName(root).StartsWith("COG-tests-")) Directory.Delete(root, true);
+// The isolated temporary home belongs to the CLI. Never remove SQLite sidecars.
 return failures == 0 ? 0 : 1;

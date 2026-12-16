@@ -59,15 +59,15 @@ internal static class GuardianTests
         }
         string profile = Path.Combine(root, "guardian-profile"); Directory.CreateDirectory(profile);
         var store = new SettingsStore(profile); var settings = new Settings { PowerShellPath = shell, WorkingDirectory = root, CodexHome = Path.Combine(root, "guardian-home") }; Directory.CreateDirectory(settings.CodexHome);
-        string fixture = Path.Combine(root, "guardian-cli.ps1"); File.WriteAllText(fixture, "param([Parameter(ValueFromRemainingArguments=$true)][string[]]$Rest)\nif($Rest -contains '--version'){Write-Output 'codex-cli 0.169.0';exit 0};Write-Output 'Not logged in';exit 1"); settings.CodexPath = fixture;
-        check("Monitoring and expert access are opt-in", !settings.MonitorEnabled && !settings.ExpertMode && !Processes.Terminal(settings, false).ArgumentList.Last().Contains("danger-full-access"));
+        string fixture = Path.Combine(root, "guardian-cli.ps1"); File.WriteAllText(fixture, "param([Parameter(ValueFromRemainingArguments=$true)][string[]]$Rest)\nif($Rest -contains '--help'){Write-Output 'Usage: codex [OPTIONS]';exit 0};if($Rest -contains '--version'){Write-Output 'codex-cli 0.169.0';exit 0};Write-Output 'Not logged in';exit 1"); settings.CodexPath = fixture;
+        check("Monitoring and expert access are opt-in", !settings.MonitorEnabled && !settings.ExpertMode && !AdaptiveTests.Terminal(settings, false).ArgumentList.Last().Contains("danger-full-access"));
         check("Effective read-only context parsed", WorkspacePermissions.ParseContext(new(0, "sandbox_mode` is `read-only`")) == WorkspacePermission.ReadOnly);
         check("Effective workspace context parsed", WorkspacePermissions.ParseContext(new(0, "sandbox_mode` is `workspace-write`")) == WorkspacePermission.WorkspaceWrite);
         check("Unrecognized permission format remains unknown", WorkspacePermissions.ParseContext(new(0, "future format")) == WorkspacePermission.Unknown);
         check("Failed debug command cannot claim write access", WorkspacePermissions.ParseContext(new(1, "sandbox_mode` is `workspace-write`")) == WorkspacePermission.Unknown);
         var mxc = settings.Snapshot(); mxc.UseMxcSandbox = true;
-        check("MXC is a per-command override retaining workspace restriction", Processes.Terminal(mxc, false).ArgumentList.Last().Contains("windows.sandbox=\"mxc\"") && Processes.Terminal(mxc, false).ArgumentList.Last().Contains("workspace-write") && !Processes.Terminal(mxc, false).ArgumentList.Last().Contains("danger-full-access"));
-        check("MXC is not silently selected", !settings.UseMxcSandbox && !Processes.Terminal(settings, false).ArgumentList.Last().Contains("windows.sandbox"));
+        check("MXC is a per-command override retaining workspace restriction", AdaptiveTests.Terminal(mxc, false).ArgumentList.Last().Contains("windows.sandbox=mxc") && AdaptiveTests.Terminal(mxc, false).ArgumentList.Last().Contains("workspace-write") && !AdaptiveTests.Terminal(mxc, false).ArgumentList.Last().Contains("danger-full-access"));
+        check("MXC is not silently selected", !settings.UseMxcSandbox && !AdaptiveTests.Terminal(settings, false).ArgumentList.Last().Contains("windows.sandbox"));
         store.Save(settings); string before = store.Fingerprint;
         string permissionCli = Path.Combine(root, "permission-cli.ps1");
         File.WriteAllText(permissionCli, """
@@ -92,15 +92,15 @@ internal static class GuardianTests
         check("Unauthorized repair preserves settings", !(await engine.Execute(plan, false)).Recovered && store.Fingerprint == before);
         var originalPlanShell = plan.Candidate.PowerShellPath; plan.Candidate.PowerShellPath = "changed";
         check("Recovery plan freezes proposed settings", plan.Candidate.PowerShellPath == originalPlanShell);
-        settings.DarkTheme = true; store.Save(settings);
-        check("Stale recovery preview refuses writes", !(await engine.Execute(plan, true)).Recovered && store.Load().DarkTheme);
+        settings.DarkTheme = !settings.DarkTheme; store.Save(settings);
+        check("Stale recovery preview refuses writes", !(await engine.Execute(plan, true)).Recovered && store.Load().DarkTheme==settings.DarkTheme);
         foreach (var recipe in new[] { RecoveryRecipe.CodexPath, RecoveryRecipe.PowerShellSelection, RecoveryRecipe.CommandWrapper, RecoveryRecipe.CodexConflict, RecoveryRecipe.DamagedSettings, RecoveryRecipe.Startup })
             check("Verified scoped repair: " + recipe, (await engine.Execute(engine.Prepare(recipe, settings), true)).Recovered);
         var bad = settings.Snapshot(); bad.PowerShellPath = fixture;
         before = store.Fingerprint;
         check("Wrong PowerShell repair rejected before change", !(await engine.Execute(engine.Prepare(RecoveryRecipe.PowerShellSelection, bad), true)).Recovered && before == store.Fingerprint);
         string rollbackCli = Path.Combine(root, "rollback-cli.ps1");
-        File.WriteAllText(rollbackCli, "param([Parameter(ValueFromRemainingArguments=$true)][string[]]$Rest)\n$counter=Join-Path $env:CODEX_HOME 'synthetic-probe.marker';if(Test-Path -LiteralPath $counter){exit 1};Set-Content -LiteralPath $counter -Value 'fixture';Write-Output 'codex-cli 0.169.0';exit 0");
+        File.WriteAllText(rollbackCli, "param([Parameter(ValueFromRemainingArguments=$true)][string[]]$Rest)\nif($Rest -contains '--help'){Write-Output 'Usage: codex [OPTIONS]';exit 0};$counter=Join-Path $env:CODEX_HOME 'synthetic-probe.marker';if(Test-Path -LiteralPath $counter){exit 1};Set-Content -LiteralPath $counter -Value 'fixture';Write-Output 'codex-cli 0.169.0';exit 0");
         var rollbackSettings = settings.Snapshot(); rollbackSettings.CodexPath = rollbackCli;
         var rollback = await engine.Execute(engine.Prepare(RecoveryRecipe.CommandWrapper, rollbackSettings), true);
         check("Failed post-repair verification rolls back exact settings", !rollback.Recovered && rollback.RolledBack && before == store.Fingerprint);
@@ -132,11 +132,20 @@ internal static class GuardianTests
         rejected = false; try { v.Backup(vbackup, false); } catch (InvalidOperationException) { rejected = true; }
         check("Vault backup requires explicit approval", rejected && !File.Exists(vbackup));
         v.Backup(vbackup, true); v.Delete(id); v.Restore(vbackup, true);
-        check("Encrypted vault backup and restore", v.Reveal(id) == sentinel && File.Exists(v.FilePath + ".before-restore"));
-        settings.Model = "x'; Write-Output bad"; rejected = false; try { Processes.Terminal(settings, false); } catch (InvalidOperationException) { rejected = true; }
+        check("Encrypted vault backup and restore", v.Reveal(id) == sentinel &&
+            Directory.EnumerateFiles(Path.GetDirectoryName(v.FilePath)!,"vault.dpapi.before-restore-*").Count()==1);
+        File.WriteAllBytes(vbackup,Dpapi.Protect("[{}]"u8.ToArray()));
+        rejected=false;
+        try{v.Restore(vbackup,true);}catch(System.Security.Cryptography.CryptographicException){rejected=true;}
+        check("Unrelated DPAPI documents cannot replace a live vault",rejected && v.Reveal(id)==sentinel);
+        var acl=new DirectoryInfo(Path.GetDirectoryName(v.FilePath)!).GetAccessControl();
+        check("New vault directory has a private Windows ACL",acl.AreAccessRulesProtected &&
+            acl.GetAccessRules(true,true,typeof(System.Security.Principal.SecurityIdentifier))
+                .Cast<System.Security.AccessControl.FileSystemAccessRule>().All(rule=>rule.IdentityReference.Equals(System.Security.Principal.WindowsIdentity.GetCurrent().User)));
+        settings.Model = "x'; Write-Output bad"; rejected = false; try { AdaptiveTests.Terminal(settings, false); } catch (InvalidOperationException) { rejected = true; }
         check("Terminal arguments reject shell injection", rejected);
         settings.Model = ""; settings.CodexProfile = "fixture-profile"; settings.NoAlternateScreen = true;
-        check("Terminal configuration uses explicit CLI arguments", Processes.Terminal(settings, false).ArgumentList.Last().Contains("'--no-alt-screen'") && Processes.Terminal(settings, false).ArgumentList.Last().Contains("'fixture-profile'"));
+        check("Terminal configuration uses explicit CLI arguments", AdaptiveTests.Terminal(settings, false).ArgumentList.Last().Contains("'--no-alt-screen'") && AdaptiveTests.Terminal(settings, false).ArgumentList.Last().Contains("'fixture-profile'"));
         var guardian = new GuardianEngine(); var firstCheck = guardian.Check(settings, profile, false); rejected = false;
         try { await guardian.Check(settings, profile, false); } catch (InvalidOperationException) { rejected = true; }
         check("Guardian prevents overlapping checks", rejected); var report = await firstCheck;

@@ -74,7 +74,7 @@ public sealed class DeviceCodeTerminal : IDisposable
                 {
                     Console.WriteLine("DEVICE CODE: " + frame.Code);
                     Console.WriteLine("\n" + AuthorizationUrl);
-                    Console.WriteLine("\nUse Copy Code in COG, then complete sign-in in Ungoogled Chromium.");
+                    Console.WriteLine("\nUse Copy Code in COG and finish sign-in in your browser or on another device.");
                 }
                 else Console.WriteLine("Status: " + frame.State);
                 Console.WriteLine("\nCancel or close the COG login dialog to end this attempt.");

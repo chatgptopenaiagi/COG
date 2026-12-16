@@ -18,6 +18,9 @@ public static class LocalData
     }
     public static void SecureDirectory(string path)
     {
+        // A custom --profile can point at an existing user-owned directory.
+        // Do not change unrelated ACLs, including on an existing browser profile.
+        if (Directory.Exists(path)) return;
         Directory.CreateDirectory(path);
         var security = new DirectorySecurity();
         security.SetAccessRuleProtection(true, false);
@@ -35,20 +38,24 @@ public static class LocalData
 
 public sealed class Settings
 {
+    public int SchemaVersion { get; set; } = 3;
     public string CodexPath { get; set; } = "";
     public string PowerShellPath { get; set; } = "";
     public string BrowserPath { get; set; } = "";
     public bool UngoogledConfirmed { get; set; }
-    public string CodexHome { get; set; } = Environment.GetEnvironmentVariable("CODEX_HOME") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex");
+    public string CodexHome { get; set; } = CodexDirectory.Effective;
+    public bool FollowHome { get; set; }
     public string WorkingDirectory { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     public int PollSeconds { get; set; } = 120;
     public bool MonitorEnabled { get; set; }
     public bool ExpertMode { get; set; }
-    public bool DarkTheme { get; set; }
+    public bool DarkTheme { get; set; } = true;
     public bool NoAlternateScreen { get; set; }
     public bool UseMxcSandbox { get; set; }
     public string Model { get; set; } = "";
     public string CodexProfile { get; set; } = "";
+    public string Reasoning { get; set; } = "";
+    public string TerminalHost { get; set; } = "Automatic";
     public Settings Snapshot() => JsonSerializer.Deserialize<Settings>(JsonSerializer.Serialize(this))!;
     public static Settings Load()
     {
@@ -58,13 +65,17 @@ public sealed class Settings
     {
         new SettingsStore(LocalData.Root).Save(this);
     }
-    public void Validate()
+    public void Validate(bool requireProject=true)
     {
         if (PollSeconds is < 30 or > 3600) throw new InvalidOperationException("Status interval must be 30–3600 seconds.");
-        if (!Directory.Exists(WorkingDirectory) || !Path.IsPathFullyQualified(CodexHome)) throw new InvalidOperationException("Select an existing working directory and an absolute Codex home.");
-        foreach (var value in new[] { Model, CodexProfile })
-            if (value.Length > 80 || (value.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(value, @"\A[a-zA-Z0-9][a-zA-Z0-9._:-]*\z")))
-                throw new InvalidOperationException("Model and profile must be short identifiers, without spaces or shell expressions.");
+        if (!Path.IsPathFullyQualified(WorkingDirectory) || (requireProject && !Directory.Exists(WorkingDirectory)) || !Path.IsPathFullyQualified(CodexHome)) throw new InvalidOperationException("Select an existing working directory and an absolute Codex home.");
+        if (SchemaVersion != 3 || !Enum.TryParse<HostMode>(TerminalHost, out var host) || !Enum.IsDefined(host))
+            throw new InvalidOperationException("Unsupported COG settings or terminal.");
+        foreach (var path in new[] { CodexPath, BrowserPath, PowerShellPath })
+            if (path.Length > 0 && !Path.IsPathFullyQualified(path)) throw new InvalidOperationException("Tool paths must be absolute.");
+        if (Reasoning.Length > 0 && !LaunchPlan.Identifier(Reasoning)) throw new InvalidOperationException("Invalid reasoning choice.");
+        if ((Model.Length>0 && !LaunchPlan.Identifier(Model,true)) || (CodexProfile.Length>0 && !LaunchPlan.Identifier(CodexProfile)))
+            throw new InvalidOperationException("Model and profile must be short identifiers, without spaces or shell expressions.");
     }
 }
 
@@ -111,7 +122,10 @@ public static class Dpapi
     }
 }
 public enum CredentialKind { OpenAiApiKey, ThirdPartyApiKey, ServicePassword, ServiceConfiguration }
-public sealed record Credential(Guid Id, string Label, string Username, CredentialKind Kind, string Secret);
+public sealed record Credential(Guid Id, string Label, string Username, CredentialKind Kind, string Secret)
+{
+    public override string ToString() => "Protected credential ("+Kind+")";
+}
 public sealed record CredentialInfo(Guid Id, string Label, string Username, CredentialKind Kind)
 {
     public override string ToString() => $"{Label}  ·  {Kind}  ·  {Username}";
@@ -119,11 +133,19 @@ public sealed record CredentialInfo(Guid Id, string Label, string Username, Cred
 public sealed class Vault(string root)
 {
     public string FilePath => Path.Combine(root, "vault.dpapi");
+    private static List<Credential> Decode(byte[] plaintext)
+    {
+        var records=JsonSerializer.Deserialize<List<Credential>>(plaintext)??throw new CryptographicException("Invalid vault.");
+        if(records.Any(record=>record==null || record.Id==Guid.Empty || !Enum.IsDefined(record.Kind) ||
+            string.IsNullOrWhiteSpace(record.Label) || record.Username==null || string.IsNullOrWhiteSpace(record.Secret)) ||
+            records.Select(r=>r.Id).Distinct().Count()!=records.Count)throw new CryptographicException("Invalid vault entries.");
+        return records;
+    }
     private List<Credential> Read()
     {
         if (!File.Exists(FilePath)) return [];
         byte[] plaintext = Dpapi.Unprotect(File.ReadAllBytes(FilePath));
-        try { return JsonSerializer.Deserialize<List<Credential>>(plaintext) ?? throw new CryptographicException("Invalid vault."); }
+        try { return Decode(plaintext); }
         finally { CryptographicOperations.ZeroMemory(plaintext); }
     }
     private void Write(List<Credential> entries)
@@ -137,7 +159,7 @@ public sealed class Vault(string root)
     public string Reveal(Guid id) => Read().Single(e => e.Id == id).Secret;
     public void Save(Credential entry)
     {
-        if (string.IsNullOrWhiteSpace(entry.Label) || string.IsNullOrWhiteSpace(entry.Secret)) throw new InvalidOperationException("A service label and secret are required.");
+        if (entry.Id==Guid.Empty || !Enum.IsDefined(entry.Kind) || string.IsNullOrWhiteSpace(entry.Label) || string.IsNullOrWhiteSpace(entry.Secret)) throw new InvalidOperationException("A service label and secret are required.");
         if (entry.Label.Length > 120 || entry.Username.Length > 200 || entry.Secret.Length > 16384) throw new InvalidOperationException("Credential exceeds the size limit.");
         if (entry.Kind == CredentialKind.ServicePassword && (entry.Label.Contains("chatgpt", StringComparison.OrdinalIgnoreCase) || entry.Label.Contains("openai", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("ChatGPT passwords are not supported. Use official browser login.");
@@ -157,10 +179,10 @@ public sealed class Vault(string root)
         if (!authorized) throw new InvalidOperationException("Explicit restore approval is required.");
         byte[] encrypted = File.ReadAllBytes(source);
         byte[] plain = Dpapi.Unprotect(encrypted);
-        try { _ = JsonSerializer.Deserialize<List<Credential>>(plain) ?? throw new CryptographicException(); }
+        try { _=Decode(plain); }
         finally { CryptographicOperations.ZeroMemory(plain); }
         LocalData.SecureDirectory(root);
-        if (File.Exists(FilePath)) File.Copy(FilePath, FilePath + ".before-restore", true);
+        if (File.Exists(FilePath)) File.Copy(FilePath, FilePath + ".before-restore-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmssfff") + "-" + Guid.NewGuid().ToString("N"));
         LocalData.AtomicWrite(FilePath, encrypted);
     }
 }

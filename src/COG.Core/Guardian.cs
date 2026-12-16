@@ -8,6 +8,7 @@ public enum HealthStatus { Ready, NeedsAttention, NotChecked, Changed }
 public enum HealthCheck { CodexExecutable, CodexPath, CodexVersions, PowerShellExecutable, BrowserExecutable, Authentication, GithubAuthentication, GitConfiguration, HomeAccess, Settings, VaultAccess, Memory, Disk, Runtime, Components, Startup, InstallationState, WorkspacePermissions, ConfigurationChanged }
 public sealed record HealthFinding(HealthCheck Check, DiagnosticCategory Category, HealthStatus Status, string Explanation, RecoveryRecipe? Recovery = null)
 {
+    public string Label => Status switch {HealthStatus.NeedsAttention=>"Needs attention",HealthStatus.NotChecked=>"Not checked",_=>Status.ToString()};
     public override string ToString() => $"{Category}: {Status} — {Explanation}";
 }
 public sealed class HealthSnapshot
@@ -46,10 +47,10 @@ public sealed class GuardianEngine
             list.Add(new(check, category, ready ? HealthStatus.Ready : HealthStatus.NeedsAttention, ready ? good : bad, ready ? null : recipe));
         Add(HealthCheck.CodexExecutable, DiagnosticCategory.Codex, s.CodexAvailable && s.CodexVersionValid, "Codex is ready to open.", "Codex could not start with the selected path. Review the executable selection.", RecoveryRecipe.CommandWrapper);
         Add(HealthCheck.CodexPath, DiagnosticCategory.Codex, s.CodexOnPath, "Codex is available on PATH.", "Your terminal cannot find Codex on PATH. COG can use a verified absolute path.", RecoveryRecipe.CodexPath);
-        Add(HealthCheck.CodexVersions, DiagnosticCategory.Codex, s.CodexInstallations <= 1, "One Codex installation was found.", "Multiple Codex entries were found. Choose the version COG should use; wrappers may refer to the same installation.", RecoveryRecipe.CodexConflict);
-        Add(HealthCheck.PowerShellExecutable, DiagnosticCategory.PowerShell, s.PowerShellValid, "PowerShell 7.7 or newer is ready.", "Select a working PowerShell 7.7 or newer executable.", RecoveryRecipe.PowerShellSelection);
-        Add(HealthCheck.BrowserExecutable, DiagnosticCategory.Browser, s.BrowserValid, "Configured Chromium is available. Opening the authorization page is a separate interactive check.", "Select Chromium and confirm it is your Ungoogled Chromium installation.", RecoveryRecipe.BrowserPath);
-        Add(HealthCheck.Authentication, DiagnosticCategory.Authentication, s.Authentication == AuthState.ChatGpt, "ChatGPT is connected in the selected Codex home.", s.Authentication == AuthState.Unauthenticated ? "Your Codex session is not connected to ChatGPT. Click Login to reconnect." : "ChatGPT connection could not be confirmed. Inspect the selected home and try official login.", RecoveryRecipe.CodexLogin);
+        Add(HealthCheck.CodexVersions, DiagnosticCategory.Codex, s.CodexInstallations <= 1, "No conflicting Codex installations were detected.", "Multiple Codex entries were found. Choose the version COG should use; wrappers may refer to the same installation.", RecoveryRecipe.CodexConflict);
+        Add(HealthCheck.PowerShellExecutable, DiagnosticCategory.PowerShell, s.PowerShellValid, "PowerShell 7 or later is ready.", "Select a working PowerShell 7 or later executable.", RecoveryRecipe.PowerShellSelection);
+        Add(HealthCheck.BrowserExecutable, DiagnosticCategory.Browser, s.BrowserValid, "Configured browser is available. Opening the authorization page is a separate interactive check.", "A browser is optional. Select a supported browser for device sign-in or authorize elsewhere.", RecoveryRecipe.BrowserPath);
+        Add(HealthCheck.Authentication, DiagnosticCategory.Authentication, s.Authentication is AuthState.ChatGpt or AuthState.ApiKey, s.Authentication==AuthState.ApiKey ? "An API key is active in Codex." : "ChatGPT is connected in the selected Codex home.", s.Authentication == AuthState.Unauthenticated ? "Your Codex session is not connected to ChatGPT. Click Login to reconnect." : "ChatGPT connection could not be confirmed. Inspect the selected home and try official login.", RecoveryRecipe.CodexLogin);
         Add(HealthCheck.GithubAuthentication, DiagnosticCategory.Github, s.GithubAuthenticated, "Git and GitHub CLI are available; the active GitHub account is connected.", "GitHub CLI is unavailable or needs login. You can still use local Codex.", RecoveryRecipe.GithubLogin);
         Add(HealthCheck.GitConfiguration, DiagnosticCategory.Github, s.GitConfigured, "Git author name and email are configured for this project.", "Git author identity is not configured. Configure it before committing source code.");
         Add(HealthCheck.HomeAccess, DiagnosticCategory.Settings, s.HomeAccessible, "The selected Codex home can be read.", "The selected Codex home is missing or inaccessible. Choose or create your own configuration folder.", RecoveryRecipe.ConfigurationAccess);
@@ -67,7 +68,7 @@ public sealed class GuardianEngine
                 WorkspacePermission.WorkspaceWrite => "The official Codex debug context recognizes workspace-write. Task success still requires checking its output files.",
                 WorkspacePermission.ReadOnly => "Codex reports read-only even when COG requests workspace-write. Login can work while file editing fails. Review the Windows sandbox backend and managed permissions. Recovery can verify MXC on compatible devices without changing global Codex settings.",
                 WorkspacePermission.FullAccess => "The official context reports broader access than the requested workspace mode. Inspect managed permissions before running a task; COG will not silently widen access.",
-                _ => "Effective workspace permission could not be read from the supported CLI debug command. Inspect /status and /debug-config in the visible Codex terminal."
+                _ => "Workspace permissions have not been verified. Inspect /status inside the official terminal."
             }, s.WorkspacePermission == WorkspacePermission.ReadOnly ? RecoveryRecipe.WorkspacePermissions : null));
         list.Add(new(HealthCheck.Runtime, DiagnosticCategory.System, Environment.Version.Major >= 10 ? HealthStatus.Ready : HealthStatus.NeedsAttention, "Running .NET " + Environment.Version));
         list.Add(new(HealthCheck.ConfigurationChanged, DiagnosticCategory.Settings,
@@ -75,7 +76,7 @@ public sealed class GuardianEngine
             s.Configuration.Explain()));
         return list;
     }
-    public async Task<GuardianReport> Check(Settings selected, string root, bool previousStartupFailed, CancellationToken token = default)
+    public async Task<GuardianReport> Check(Settings selected, string root, bool previousStartupFailed, CancellationToken token = default, CapabilitySet? capabilities=null, GithubStatus? githubStatus=null, WorkspacePermission observedPermission=WorkspacePermission.Unknown)
     {
         if (Interlocked.CompareExchange(ref running, 1, 0) != 0) throw new InvalidOperationException("A health check is already running.");
         try
@@ -84,20 +85,22 @@ public sealed class GuardianEngine
             var s = new HealthSnapshot { PreviousStartupFailed = previousStartupFailed };
             s.Configuration = configuration.Observe(settings.CodexHome);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromSeconds(45));
-            var shell = File.Exists(settings.PowerShellPath) ? await Processes.Run(Processes.StartInfo(settings.PowerShellPath, "-NoProfile", "-Command", "$PSVersionTable.PSVersion.ToString()"), 5, deadline.Token) : new CommandResult(-1, "");
-            s.PowerShellValid = shell.ExitCode == 0 && Discovery.ParseVersion(shell.Output) >= new Version(7, 7);
-            s.CodexAvailable = File.Exists(settings.CodexPath);
-            var codex = s.PowerShellValid && s.CodexAvailable ? await Processes.Run(Processes.Codex(settings, false, "--version"), 5, deadline.Token) : new CommandResult(-1, "");
-            s.CodexVersionValid = codex.ExitCode == 0 && Regex.IsMatch(codex.Output, @"\bcodex-cli \d+\.\d+\.\d+");
-            var paths = Discovery.OnPath("codex.exe").Concat(Discovery.OnPath("codex.cmd")).Concat(Discovery.OnPath("codex.ps1")).ToArray();
-            s.CodexOnPath = paths.Length > 0;
-            s.CodexInstallations = paths.Append(settings.CodexPath).Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-            s.BrowserValid = Browser.IsChromium(settings.BrowserPath) && settings.UngoogledConfirmed;
-            if (s.PowerShellValid && s.CodexVersionValid) s.Authentication = AuthStatus.Parse(await Processes.Run(Processes.Codex(settings, false, "login", "status"), 8, deadline.Token)).State;
-            if (s.PowerShellValid && s.CodexVersionValid) s.WorkspacePermission = await WorkspacePermissions.Inspect(settings, deadline.Token);
-            GithubStatus github;
-            try { github = await Github.Check(deadline.Token); } catch { github = new("Missing", "Missing", "Unavailable", false); }
-            s.GithubAuthenticated = github.Authenticated && github.GitVersion != "Missing";
+            var shell = await Discovery.ProbeShell(settings.PowerShellPath,deadline.Token);
+            s.PowerShellValid=shell.Major>=7;
+            s.CodexAvailable=Discovery.ValidFile(settings.CodexPath);
+            var codex=s.CodexAvailable ? await Processes.Run(Processes.Codex(Discovery.ProbeSettings(settings,settings.CodexPath),false,"--version"),5,deadline.Token) : new CommandResult(-1,"");
+            s.CodexVersionValid=CapabilityEngine.VersionOf(codex)!=null;
+            var paths=Discovery.OnPath("codex.exe").Concat(Discovery.OnPath("codex.cmd")).Concat(Discovery.OnPath("codex.ps1")).ToArray();
+            s.CodexOnPath=paths.Length>0;
+            s.CodexInstallations=paths.Append(settings.CodexPath).Where(Discovery.ValidFile)
+                .Select(p=>Discovery.Classify(p,"Guardian") is { Package.Length: >0 } item ? item.Package : p)
+                .Distinct(Discovery.Paths).Count();
+            s.BrowserValid=Browser.Supported(settings.BrowserPath);
+            if(s.CodexVersionValid && (capabilities==null || capabilities.Has("login status")))
+                s.Authentication=AuthStatus.Parse(await Processes.Run(Processes.Codex(Discovery.ProbeSettings(settings,settings.CodexPath),false,"login","status"),8,deadline.Token)).State;
+            s.WorkspacePermission=observedPermission;
+            var github=githubStatus??new GithubStatus("Not checked","Not checked","Not checked",false);
+            s.GithubAuthenticated=github.Authenticated && github.GitVersion!="Missing";
             string git = Discovery.OnPath("git.exe").FirstOrDefault() ?? "";
             if (git.Length > 0 && Directory.Exists(settings.WorkingDirectory))
             {
@@ -117,10 +120,13 @@ public sealed class GuardianEngine
             using (var installed = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\{7753BE22-A4DA-4C3F-A471-2D6DC2B984F3}_is1"))
                 s.InstallationConflict = installed?.GetValue("InstallLocation") is string installedPath && !File.Exists(Path.Combine(installedPath, "COG.exe"));
             string store = CredentialStore(settings.CodexHome);
-            string details = $"Codex {Discovery.ParseVersion(codex.Output)}: {settings.CodexPath}\nPowerShell {Discovery.ParseVersion(shell.Output)}: {settings.PowerShellPath}\nActive CODEX_HOME: {settings.CodexHome}\nCredential-store setting: {store}\nGit {github.GitVersion}; gh {github.GhVersion}; active account: {github.Account}\nWorking directory: {settings.WorkingDirectory}\n.NET {Environment.Version}; {RuntimeInformation.OSDescription}; {RuntimeInformation.ProcessArchitecture}\nAvailable RAM: {s.AvailableMemory / 1024 / 1024} MB; disk: {s.FreeDisk / 1024 / 1024} MB\nManaged check: completed; COG process: {Environment.ProcessId}\n";
+            string details = $"Codex {Discovery.ParseVersion(codex.Output)}: {settings.CodexPath}\nPowerShell {shell.Version}: {settings.PowerShellPath}\nActive CODEX_HOME: {settings.CodexHome}\nCredential-store setting: {store}\nGit {github.GitVersion}; gh {github.GhVersion}; active account: {github.Account}\nWorking directory: {settings.WorkingDirectory}\n.NET {Environment.Version}; {RuntimeInformation.OSDescription}; {RuntimeInformation.ProcessArchitecture}\nAvailable RAM: {s.AvailableMemory / 1024 / 1024} MB; disk: {s.FreeDisk / 1024 / 1024} MB\nManaged check: completed; COG process: {Environment.ProcessId}\n";
             foreach (string name in new[] { "CODEX_HOME", "OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "GH_TOKEN", "GITHUB_TOKEN" }) details += name + ": " + (Environment.GetEnvironmentVariable(name) is null ? "not set" : "set (value withheld)") + "\n";
             details += "Requested sandbox: workspace-write; debug context: " + s.WorkspacePermission + "\nWindows backend: " + (settings.UseMxcSandbox ? "MXC (COG per-command override)" : "Codex's existing selection; no override") + "\n";
-            return new(DateTimeOffset.UtcNow, Diagnose(s), details, s.Authentication);
+            var findings=Diagnose(s).ToList();
+            if(githubStatus==null) findings[findings.FindIndex(f=>f.Check==HealthCheck.GithubAuthentication)]=new(HealthCheck.GithubAuthentication,DiagnosticCategory.Github,HealthStatus.NotChecked,"Open GitHub to verify the active account.");
+            if(capabilities!=null && !capabilities.Has("login status")) findings[findings.FindIndex(f=>f.Check==HealthCheck.Authentication)]=new(HealthCheck.Authentication,DiagnosticCategory.Authentication,HealthStatus.NotChecked,"The selected CLI has no verified login status interface.");
+            return new(DateTimeOffset.UtcNow,findings,details,s.Authentication);
         }
         finally { Interlocked.Exchange(ref running, 0); }
     }

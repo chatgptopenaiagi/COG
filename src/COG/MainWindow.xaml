@@ -1,27 +1,570 @@
-<Window x:Class="Cog.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="COG 2.0 — Guardian Engineering Edition" Width="1200" Height="870" MinWidth="850" MinHeight="620" Style="{StaticResource {x:Type Window}}" WindowStartupLocation="CenterScreen">
- <Grid><Grid.RowDefinitions><RowDefinition Height="90"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
- <Border Background="#132F3E" Padding="24,14"><DockPanel><StackPanel DockPanel.Dock="Right" Width="220"><TextBlock Text="OPERATING MODE" Foreground="White"/><ComboBox x:Name="ModeChoice" AutomationProperties.Name="Operating mode" SelectionChanged="ModeChanged"><ComboBoxItem Content="BEGINNER MODE"/><ComboBoxItem Content="EXPERT MODE"/></ComboBox></StackPanel><StackPanel><TextBlock Text="COG 2.0" Foreground="#65DBCC" FontSize="30" FontWeight="Bold"/><TextBlock Text="GUARDIAN ENGINEERING EDITION • Your tools, under your control" Foreground="White"/></StackPanel></DockPanel></Border>
- <TabControl x:Name="Navigation" Grid.Row="1" TabStripPlacement="Left" Margin="12" SelectionChanged="TabChanged">
- <TabItem Header="HOME"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="24">
-  <TextBlock Text="WELCOME TO COG" Style="{StaticResource Heading}"/><TextBlock Text="Your AI engineering environment" Margin="0,0,0,18"/>
-  <Border Style="{StaticResource Card}"><StackPanel><TextBlock x:Name="HomeStatus" Text="Checking your computer…" FontSize="20" LineHeight="34" AutomationProperties.LiveSetting="Polite"/><TextBlock x:Name="CheckedText" Margin="0,12,0,0"/></StackPanel></Border>
-  <WrapPanel><Button Content="OPEN CODEX" Style="{StaticResource Primary}" Click="TerminalClick"/><Button Content="LOGIN WITH CHATGPT" Click="LoginClick"/><Button Content="CHECK MY COMPUTER" Click="RefreshClick"/><Button Content="FIX A PROBLEM" Click="RecoveryNavigate"/></WrapPanel>
-  <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="Start with a small task" FontSize="21" FontWeight="SemiBold"/><TextBlock Text="1. Choose a project folder on the CODEX page.&#10;2. Connect ChatGPT if login is required.&#10;3. Open Codex and type: Create a README describing this folder.&#10;4. Review Codex's proposed actions and the resulting file.&#10;5. Use /quit to leave Codex safely. Closing COG leaves your separate terminal session open." Margin="0,12,0,12"/><Button Content="Learn more" HorizontalAlignment="Left" Click="LearnClick"/></StackPanel></Border>
- </StackPanel></ScrollViewer></TabItem>
- <TabItem Header="CODEX"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="24"><TextBlock Text="Your project and terminal" Style="{StaticResource Heading}"/><TextBlock Text="Select the folder Codex should work in. Normal mode asks for approvals and uses workspace-write."/>
-  <TextBox x:Name="WorkingPath" AutomationProperties.AutomationId="WorkingDirectory" AutomationProperties.Name="Project folder"/><WrapPanel><Button Content="Choose folder…" Click="ChooseWorkingClick"/><Button x:Name="TerminalButton" Content="OPEN CODEX CLI" Style="{StaticResource Primary}" Click="TerminalClick"/></WrapPanel>
-  <StackPanel x:Name="ExpertTerminal"><CheckBox x:Name="FullAccess" Content="Full access for the next launch (requires confirmation)" Margin="0,12"/><TextBlock Text="Model identifier (optional)"/><TextBox x:Name="ModelBox" AutomationProperties.Name="Model identifier"/><TextBlock Text="Codex profile (optional)"/><TextBox x:Name="ProfileBox" AutomationProperties.Name="Codex profile"/><CheckBox x:Name="NoAlternate" Content="Keep terminal scrollback (--no-alt-screen)"/><Button Content="Preview exact terminal command" Click="PreviewTerminalClick" Margin="0,16,0,8"/><TextBox x:Name="TerminalPreview" IsReadOnly="True" TextWrapping="Wrap" AutomationProperties.Name="Terminal command preview"/></StackPanel>
-  <Button Content="Learn more" HorizontalAlignment="Left" Click="LearnClick"/>
- </StackPanel></ScrollViewer></TabItem>
- <TabItem Header="AUTHENTICATION"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="24"><TextBlock Text="Connect ChatGPT" Style="{StaticResource Heading}"/><Border Style="{StaticResource Card}"><StackPanel><TextBlock x:Name="AuthText" Text="Checking…" FontSize="23" AutomationProperties.LiveSetting="Polite"/><TextBlock Text="COG asks the official Codex CLI for status in the selected Codex home. A local login does not guarantee a future server request will succeed." Margin="0,12"/><WrapPanel><Button x:Name="LoginButton" Content="LOGIN WITH CHATGPT" Style="{StaticResource Primary}" Click="LoginClick"/><Button Content="Cancel login" Click="CancelLoginClick"/></WrapPanel><ComboBox x:Name="LoginMode" SelectedIndex="0" AutomationProperties.Name="Login method"><ComboBoxItem Content="Visual device code · isolated Chromium profile"/><ComboBoxItem Content="Standard browser login · configured Chromium must be HTTPS default"/></ComboBox><TextBlock Text="You authorize access yourself. COG never asks for your ChatGPT password. Codes stay in memory, and Copy Code clears the clipboard after 30 seconds if unchanged."/></StackPanel></Border><Button Content="Learn more" HorizontalAlignment="Left" Click="LearnClick"/></StackPanel></ScrollViewer></TabItem>
- <TabItem Header="GUARDIAN"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="24"><TextBlock Text="COG GUARDIAN" Style="{StaticResource Heading}"/><TextBlock Text="Read-only checks explain what needs attention. Monitoring is optional and never repairs anything automatically."/><Button Content="Check now" Click="RefreshClick" HorizontalAlignment="Left" Margin="0,16"/><ListBox x:Name="FindingsList" MinHeight="200" AutomationProperties.Name="Guardian findings"><ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="780" Margin="6"/></DataTemplate></ListBox.ItemTemplate></ListBox><Button Content="Review selected recovery" Click="RecoveryNavigate" Margin="0,16" HorizontalAlignment="Left"/><TextBox x:Name="EnvironmentText" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" AutomationProperties.Name="Expert environment details"/></StackPanel></ScrollViewer></TabItem>
- <TabItem Header="RECOVERY"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="24"><TextBlock Text="COG RECOVERY CENTER" Style="{StaticResource Heading}"/><TextBlock Text="Diagnose first. Review the exact proposed change. You decide whether to proceed. Settings changes receive encrypted backups; authentication stays under the official tools."/><TextBlock Text="Recovery recipe" Margin="0,18,0,0"/><ComboBox x:Name="RecipeChoice" AutomationProperties.Name="Recovery recipe"/><WrapPanel><Button Content="Prepare recovery preview" Click="PrepareRecoveryClick"/><Button x:Name="ApplyRecoveryButton" Content="Authorize and run recovery…" Click="ApplyRecoveryClick" IsEnabled="False"/></WrapPanel><TextBox x:Name="RecoveryPreview" IsReadOnly="True" TextWrapping="Wrap" MinHeight="200" AutomationProperties.Name="Recovery preview"/><TextBlock x:Name="RecoveryOutcome" AutomationProperties.LiveSetting="Polite"/><TextBlock Text="Change the proposed paths on SETTINGS before preparing a new preview. No recovery deletes installed software or imports authentication data." Margin="0,16"/><Button Content="Learn more" HorizontalAlignment="Left" Click="LearnClick"/></StackPanel></ScrollViewer></TabItem>
- <TabItem Header="CREDENTIAL VAULT"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="24"><TextBlock Text="Private by default" Style="{StaticResource Heading}"/><TextBlock Text="Current-user Windows DPAPI encryption. Never enter a ChatGPT password. Codex OAuth data remains with Codex." Margin="0,0,0,16"/><Border Style="{StaticResource Card}"><StackPanel><ListBox x:Name="VaultList" MinHeight="100" MaxHeight="180" SelectionChanged="VaultSelection" AutomationProperties.Name="Saved credentials"/><WrapPanel Margin="0,16,0,0"><Button Content="Reveal for 15 seconds…" Click="RevealClick"/><Button Content="Copy for 30 seconds…" Click="CopyClick"/><Button Content="Replace selected…" Click="ReplaceClick"/><Button Content="Delete selected…" Click="DeleteClick"/></WrapPanel><TextBlock x:Name="Revealed" FontFamily="Consolas"/><Button Content="Use selected OpenAI API key for Codex…" Click="UseKeyClick" HorizontalAlignment="Left"/><WrapPanel><Button Content="Encrypted backup…" Click="BackupVaultClick"/><Button Content="Restore encrypted backup…" Click="RestoreVaultClick"/></WrapPanel><TextBlock Text="Backups belong to this Windows account. They are not portable credentials for another Windows account."/></StackPanel></Border><Border Style="{StaticResource Card}"><StackPanel><TextBlock x:Name="EditorTitle" Text="Add a credential" FontSize="20"/><TextBlock Text="Service / account label"/><TextBox x:Name="CredentialLabel" AutomationProperties.Name="Service label"/><TextBlock Text="Username (optional)"/><TextBox x:Name="CredentialUser" AutomationProperties.Name="Username"/><ComboBox x:Name="CredentialType" SelectedIndex="0" AutomationProperties.Name="Credential type"><ComboBoxItem Content="OpenAI API key"/><ComboBoxItem Content="Third-party API key"/><ComboBoxItem Content="Service password (never ChatGPT)"/><ComboBoxItem Content="Service configuration"/></ComboBox><TextBlock Text="Secret / private configuration"/><PasswordBox x:Name="SecretInput" AutomationProperties.Name="Secret"/><WrapPanel><Button Content="Save encrypted credential" Click="SaveCredentialClick"/><Button Content="Clear editor" Click="ClearEditorClick"/></WrapPanel></StackPanel></Border></StackPanel></ScrollViewer></TabItem>
- <TabItem Header="GITHUB"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="24"><TextBlock Text="GitHub integration" Style="{StaticResource Heading}"/><TextBlock x:Name="GithubText"/><WrapPanel Margin="0,20"><Button Content="Connect GitHub…" Click="GithubLoginClick"/><Button Content="Verify GitHub status" Click="RefreshClick"/></WrapPanel><TextBlock Text="Repository to check explicitly (owner/name)"/><TextBox x:Name="RepoBox" Text="chatgptopenaiagi/COG" AutomationProperties.Name="GitHub repository"/><Button Content="Check repository connection" Click="RepositoryClick" HorizontalAlignment="Left"/><TextBlock x:Name="RepositoryResult"/><TextBlock Text="Repository checks contact GitHub only when requested. COG never reads GitHub tokens." Margin="0,20"/><Button Content="Learn more" HorizontalAlignment="Left" Click="LearnClick"/></StackPanel></ScrollViewer></TabItem>
- <TabItem Header="SETTINGS"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="24"><TextBlock Text="Choose your local tools" Style="{StaticResource Heading}"/><WrapPanel><CheckBox x:Name="ThemeChoice" Content="Dark theme" Checked="ThemeChanged" Unchecked="ThemeChanged" Margin="0,8,24,16"/><CheckBox x:Name="MonitorChoice" Content="Enable periodic Guardian checks" Margin="0,8,0,16"/><CheckBox x:Name="MxcChoice" Content="Use verified MXC workspace sandbox for COG launches" Margin="0,8,0,16"/></WrapPanel><TextBlock Text="Ungoogled Chromium executable"/><ComboBox x:Name="BrowserChoices" IsEditable="True" AutomationProperties.Name="Chromium executable"/><Button Content="Browse for Chromium…" Click="ChooseBrowserClick" HorizontalAlignment="Left"/><CheckBox x:Name="ConfirmUngoogled" Content="I confirm this is an Ungoogled Chromium build." Margin="0,0,0,16"/><TextBlock x:Name="DefaultBrowserText"/><TextBlock Text="Codex executable" Margin="0,16,0,0"/><TextBox x:Name="CodexPathBox" AutomationProperties.Name="Codex executable"/><TextBlock Text="PowerShell executable (7.7+)"/><TextBox x:Name="PowerShellPathBox" AutomationProperties.Name="PowerShell executable"/><TextBlock Text="Active CODEX_HOME"/><TextBox x:Name="CodexHomeBox" AutomationProperties.Name="Active Codex home"/><TextBlock Text="Check interval in seconds (30–3600)"/><TextBox x:Name="PollBox" AutomationProperties.Name="Check interval"/><Button Content="Review and save settings…" Click="SaveSettingsClick" HorizontalAlignment="Left"/><TextBlock Text="Encrypted settings backups"/><ComboBox x:Name="BackupChoice" AutomationProperties.Name="Settings backup"/><Button Content="Restore selected settings backup…" Click="RestoreSettingsClick" HorizontalAlignment="Left"/></StackPanel></ScrollViewer></TabItem>
- <TabItem Header="DIAGNOSTICS"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="24"><TextBlock Text="Diagnostic history" Style="{StaticResource Heading}"/><TextBlock Text="History contains timestamps, categories and predefined outcomes. Exports omit paths, identities, secrets and terminal transcripts."/><WrapPanel Margin="0,16"><Button Content="Export sanitized JSON…" Click="ExportDiagnosticsClick"/><Button Content="Copy sanitized report" Click="CopyDiagnosticsClick"/><Button Content="Clear history…" Click="ClearHistoryClick"/></WrapPanel><TextBox x:Name="LogText" IsReadOnly="True" FontFamily="Consolas" Height="200" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Diagnostic history"/><TextBox x:Name="DiscoveryText" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" AutomationProperties.Name="Discovered installations"/></StackPanel></ScrollViewer></TabItem>
- </TabControl>
- <Border Grid.Row="2" Background="{DynamicResource Panel}" Padding="24,8"><TextBlock x:Name="StatusBar" Text="Starting local checks…" AutomationProperties.LiveSetting="Polite"/></Border>
- </Grid>
+<Window x:Class="Cog.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="COG 3.0 — Adaptive Guardian Engineering Edition" Width="1232" Height="836" MinWidth="860" MinHeight="570"
+    Style="{StaticResource {x:Type Window}}" WindowStartupLocation="CenterScreen">
+  <Window.Resources>
+    <DataTemplate x:Key="ProjectRow">
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Path Data="M1 3 H8 L11 6 H21 V18 H1 Z M2 9 H20" Stroke="{DynamicResource Blue}" StrokeLineJoin="Round" StrokeThickness="1.7" VerticalAlignment="Center"/>
+        <StackPanel Grid.Column="1">
+          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+          <TextBlock Text="{Binding Directory}" Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,3,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Directory}"/>
+        </StackPanel>
+        <TextBlock Grid.Column="2" Text="{Binding When}" FontSize="12" Foreground="{DynamicResource Muted}" Margin="12,0,0,0"/>
+      </Grid>
+    </DataTemplate>
+  </Window.Resources>
+  <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="216"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Border Background="{DynamicResource Rail}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+      <DockPanel Margin="13,0,13,16">
+        <StackPanel DockPanel.Dock="Top" Margin="10,26,0,26">
+          <StackPanel Orientation="Horizontal">
+            <Viewbox Width="42" Height="42">
+              <Canvas Width="48" Height="48">
+                <Path Data="M24 2 L44 13 V28 L35 33 V18 L24 12 12 19 V31 L24 38 29 35 37 40 24 47 4 36 V13 Z" Fill="{DynamicResource Accent}"/>
+                <Path Data="M19 20 L24 17 30 20 V30 L24 33 19 30 V27 L24 24 Z" Fill="{DynamicResource Blue}"/>
+              </Canvas>
+            </Viewbox>
+            <TextBlock Text="COG" FontWeight="Bold" FontSize="27" Margin="10,0,8,2"/>
+            <Border CornerRadius="5" Background="{DynamicResource Active}" Padding="6,2" VerticalAlignment="Center"><TextBlock Text="3.0" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" FontSize="12"/></Border>
+          </StackPanel>
+          <TextBlock Text="Adaptive Guardian" FontSize="13" Foreground="{DynamicResource Muted}" Margin="2,6,0,0"/>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom">
+          <Border Height="1" Background="{DynamicResource Line}" Margin="8,4,8,12"/>
+          <TextBlock Text="Operating mode" Style="{StaticResource Note}" Margin="8,0,0,7"/>
+          <Border Background="{DynamicResource Field}" CornerRadius="9" Padding="4">
+            <UniformGrid Columns="2">
+              <RadioButton x:Name="Simple" Style="{StaticResource Mode}" Content="Simple" GroupName="Mode" Checked="ModeChanged"/>
+              <RadioButton x:Name="Expert" Style="{StaticResource Mode}" Content="Expert" GroupName="Mode" Checked="ModeChanged"/>
+            </UniformGrid>
+          </Border>
+        </StackPanel>
+        <ListBox x:Name="Navigation" AutomationProperties.Name="Navigation" SelectionChanged="TabChanged" ItemContainerStyle="{StaticResource NavItem}" ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.IsVirtualizing="False">
+          <ListBoxItem Content="Home" Tag="M3 10 L12 3 21 10 V21 H15 V14 H9 V21 H3 Z" AutomationProperties.AutomationId="Nav0"/>
+          <ListBoxItem Content="Launcher" Tag="M3 4 H21 V20 H3 Z M7 9 L10 12 7 15 M13 15 H17" AutomationProperties.AutomationId="Nav1"/>
+          <ListBoxItem Content="Sessions" Tag="M4 5 V10 H9 M4 10 A8.5 8.5 0 1 1 5 17 M12 7 V12 L16 14" AutomationProperties.AutomationId="Nav2"/>
+          <ListBoxItem Content="Projects" Tag="M2.5 6 Q2.5 4 5 4 H10 L13 7 H19 Q21.5 7 21.5 9 V18 Q21.5 20 19 20 H5 Q2.5 20 2.5 18 Z M3 10 H21" AutomationProperties.AutomationId="Nav3"/>
+          <ListBoxItem Content="Updates" Tag="M12 2 V15 M7 10 L12 15 17 10 M3 15 V19 Q3 21 5 21 H19 Q21 21 21 19 V15" AutomationProperties.AutomationId="Nav4"/>
+          <ListBoxItem Content="Authentication" Tag="M6 11 V8 A6 6 0 0 1 18 8 V11 M4 11 H20 V21 H4 Z M12 15 V17" AutomationProperties.AutomationId="Nav5"/>
+          <ListBoxItem Content="Instruments" Tag="M4 7 H20 V21 H4 Z M8 7 V3 H16 V7 M4 12 H20 M9 11 V14 M15 11 V14" AutomationProperties.AutomationId="Nav6" Visibility="Collapsed"/>
+          <ListBoxItem Content="Skills &amp; MCP" Tag="M14 4 H9 V9 H4 V15 H9 V20 H15 V15 H20 V9 H15 V4 Z M6 4 H3 V7 M18 20 H21 V17" AutomationProperties.AutomationId="Nav7" Visibility="Collapsed"/>
+          <ListBoxItem Content="Guardian" Tag="M12 2 L21 6 V11 Q21 18 12 22 Q3 18 3 11 V6 Z M8 12 L11 15 16 9" AutomationProperties.AutomationId="Nav8" Visibility="Collapsed"/>
+          <ListBoxItem Content="Recovery" Tag="M12 3 A9 9 0 1 1 11.99 3 M12 8 A4 4 0 1 1 11.99 8 M6 6 L9 9 M15 15 L18 18 M6 18 L9 15 M15 9 L18 6" AutomationProperties.AutomationId="Nav9" Visibility="Collapsed"/>
+          <ListBoxItem Content="Credential vault" Tag="M3 4 H21 V20 H3 Z M12 8 A4 4 0 1 1 11.99 8 M12 8 V6 M12 18 V16 M18 12 H16 M8 12 H6" AutomationProperties.AutomationId="Nav10" Visibility="Collapsed"/>
+          <ListBoxItem Content="GitHub" Tag="M5 6 A2.5 2.5 0 1 1 5.01 6 M5 6 V16 M5 21 A2.5 2.5 0 1 1 5.01 21 M8 17 C16 17 18 13 18 8 M18 8 A2.5 2.5 0 1 1 18.01 8" AutomationProperties.AutomationId="Nav11" Visibility="Collapsed"/>
+          <ListBoxItem Content="Settings" Tag="M3 7 H8 M13 7 H21 M3 17 H13 M18 17 H21 M10.5 4.5 A2.5 2.5 0 1 1 10.49 4.5 M15.5 14.5 A2.5 2.5 0 1 1 15.49 14.5" AutomationProperties.AutomationId="Nav12"/>
+          <ListBoxItem Content="Diagnostics" Tag="M2 12 H6 L10 3 14 21 18 12 H22" AutomationProperties.AutomationId="Nav13" Visibility="Collapsed"/>
+        </ListBox>
+      </DockPanel>
+    </Border>
+    <DockPanel Grid.Column="1">
+      <Grid DockPanel.Dock="Top" Margin="32,23,32,19">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <TextBlock x:Name="PageTitle" Style="{StaticResource Heading}" Margin="0" Text="Home"/>
+        <StackPanel Grid.Column="1" Orientation="Horizontal">
+          <TextBlock x:Name="CheckedText" Style="{StaticResource Note}" Margin="0,0,14,0"/>
+          <Button x:Name="CancelCheck" Content="Cancel checks" Style="{StaticResource LinkButton}" Margin="0,0,10,0" Visibility="Collapsed" Click="CancelChecks"/>
+          <Button Click="RefreshClick" Margin="0" Padding="13,7" AutomationProperties.Name="Refresh">
+            <StackPanel Orientation="Horizontal">
+              <Path Style="{StaticResource Glyph}" Data="M2 2 V7 H7 M2 7 A7 7 0 1 1 3 13"/>
+              <TextBlock Text="Refresh"/>
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+      <Border DockPanel.Dock="Bottom" Background="{DynamicResource Rail}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}" Padding="30,9">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" x:Name="FooterVersion" FontSize="12" Foreground="{DynamicResource Muted}" Margin="18,0,0,0"/>
+          <TextBlock x:Name="StatusBar" Text="Starting local checks…" FontSize="12" Foreground="{DynamicResource Muted}" AutomationProperties.LiveSetting="Polite" MaxHeight="48" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+        </DockPanel>
+      </Border>
+      <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <Grid x:Name="Pages" Margin="32,0,32,18">
+        <StackPanel x:Name="HomePage">
+          <Border CornerRadius="15" BorderBrush="#2D536D" BorderThickness="1" Margin="0,0,0,20" ClipToBounds="True">
+            <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0.6"><GradientStop Color="#112F44"/><GradientStop Color="#10243C" Offset=".62"/><GradientStop Color="#183955" Offset="1"/></LinearGradientBrush></Border.Background>
+            <Grid>
+              <Viewbox Width="260" Height="139" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,3,6,0" IsHitTestVisible="False">
+                <Canvas Width="300" Height="160">
+                  <Path Stroke="#325575" StrokeThickness=".9" Data="M0 94 L104 34 257 121 M20 116 L163 34 290 106 M58 123 L210 35 297 85 M103 127 L283 24 M20 30 L205 136 M66 11 L273 130 M116 10 L299 115 M166 8 L300 85"/>
+                  <Path Stroke="#3E91BB" StrokeThickness="1.8" Data="M31 92 L69 70 107 92 141 72 M173 107 L204 125 234 107 261 123 M186 49 L223 28 251 44 274 30"/>
+                  <Path Fill="#12334A" Stroke="#3486B9" StrokeThickness="1.8" Data="M100 78 L163 42 226 78 163 115 Z M100 70 L163 34 226 70 163 107 Z"/>
+                  <Path Fill="#19516B" Stroke="#53DEC9" StrokeThickness="1.9" Data="M100 59 L163 23 226 59 163 95 Z"/>
+                  <Path Fill="#14637D" Stroke="#62EBD6" StrokeThickness="1.9" Data="M100 59 V68 L163 104 226 68 V59 L163 95 Z"/>
+                  <Path Stroke="#A1FFF0" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeThickness="4" Data="M138 60 L161 59 160 46 M163 70 L179 61"/>
+                  <Path Fill="#5DE2D0" Data="M26 92 L31 89 36 92 31 95 Z M255 123 L261 120 267 123 261 126 Z M269 30 L274 27 279 30 274 33 Z"/>
+                </Canvas>
+              </Viewbox>
+              <StackPanel Margin="26,24,26,19">
+                <StackPanel Orientation="Horizontal">
+                  <Ellipse x:Name="ReadyDot" Height="8" Width="8" Fill="#FFCC81" Margin="0,0,8,0"/>
+                  <TextBlock x:Name="ReadyLabel" Text="CHECKING CODEX" Foreground="#7AEBDD" FontSize="12" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+                </StackPanel>
+                <TextBlock Text="Open a project" Foreground="#F6FAFF" Style="{StaticResource Heading}" FontSize="30" Margin="0,9,0,17"/>
+                <Grid Margin="0,6,0,13">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBox x:Name="WorkingPath" AutomationProperties.Name="Project folder" AutomationProperties.AutomationId="WorkingDirectory" FontSize="15" TextChanged="ProjectEdited" Margin="0,0,9,0" MinHeight="44"/>
+                  <Button Grid.Column="1" Click="ChooseWorkingClick" Content="Browse…" Margin="0"/>
+                </Grid>
+                <WrapPanel>
+                  <Button x:Name="TerminalButton" Style="{StaticResource Primary}" AutomationProperties.Name="Open Codex CLI" Click="TerminalClick" Padding="20,12">
+                    <StackPanel Orientation="Horizontal"><Path Style="{StaticResource Glyph}" Data="M1 2 L7 8 1 14 M9 14 H16"/><TextBlock Text="Open Codex CLI" FontSize="15"/></StackPanel>
+                  </Button>
+                  <Button x:Name="HomeResume" Content="Resume session" Click="ResumeClick" Padding="18,12" MinHeight="46" IsEnabled="False"/>
+                  <Button Content="Launch options" Style="{StaticResource LinkButton}" Click="NavigateClick" Tag="1" Foreground="#BCDAFF" Padding="11,10" MinHeight="46"/>
+                </WrapPanel>
+              </StackPanel>
+            </Grid>
+          </Border>
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="1.32*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Border Style="{StaticResource Card}" MinHeight="255">
+              <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                  <Button DockPanel.Dock="Right" Content="View all" Style="{StaticResource LinkButton}" Tag="3" Click="NavigateClick"/>
+                  <TextBlock Text="Recent projects" Style="{StaticResource Section}" Margin="0"/>
+                </DockPanel>
+                <Grid>
+                  <ListBox x:Name="HomeRecent" ItemTemplate="{StaticResource ProjectRow}" AutomationProperties.Name="Recent projects" SelectionChanged="HomeProjectClick" MaxHeight="254"/>
+                  <StackPanel x:Name="EmptyRecent" VerticalAlignment="Center" Margin="0,6,0,14">
+                    <Path Data="M1 4 H14 L19 9 H36 V29 H1 Z M2 14 H35 M18 18 V25 M14.5 21.5 H21.5" Stroke="{DynamicResource Blue}" StrokeLineJoin="Round" StrokeThickness="1.7" HorizontalAlignment="Center"/>
+                    <TextBlock Text="No recent projects" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,4"/>
+                    <TextBlock Text="Folders you launch will appear here." Style="{StaticResource Note}" TextAlignment="Center"/>
+                    <Button Content="Choose folder" Click="ChooseWorkingClick" HorizontalAlignment="Center" Style="{StaticResource LinkButton}"/>
+                  </StackPanel>
+                </Grid>
+              </DockPanel>
+            </Border>
+            <Border Grid.Column="2" Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Text="Local tools" Style="{StaticResource Section}"/>
+                <ItemsControl x:Name="HomeStatus" AutomationProperties.Name="Local tools">
+                  <ItemsControl.ItemTemplate><DataTemplate>
+                    <Grid Margin="0,8">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <Ellipse Fill="{Binding Brush}" Width="7" Height="7" HorizontalAlignment="Left"/>
+                      <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="13"/>
+                      <TextBlock Grid.Column="2" Text="{Binding Value}" Foreground="{DynamicResource Muted}" FontSize="13" MaxWidth="125" TextAlignment="Right"/>
+                    </Grid>
+                  </DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border Background="{DynamicResource Line}" Height="1" Margin="0,10,0,8"/>
+                <Button x:Name="AuthLink" Content="Manage sign-in" Style="{StaticResource LinkButton}" Tag="5" Click="NavigateClick" HorizontalAlignment="Left"/>
+              </StackPanel>
+            </Border>
+          </Grid>
+          <DockPanel><Button DockPanel.Dock="Right" Content="How COG works" Click="LearnClick" Style="{StaticResource LinkButton}"/><TextBlock x:Name="ProjectHint" Style="{StaticResource Note}" Margin="0" Text="Confirm each launch before starting Codex."/></DockPanel>
+        </StackPanel>
+        <StackPanel x:Name="LauncherPage" Visibility="Collapsed">
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Project folder" Style="{StaticResource Section}"/>
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="Browse…" Click="ChooseWorkingClick" Margin="10,4,0,12"/>
+              <TextBox x:Name="LauncherPath" Text="{Binding Text,ElementName=WorkingPath,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Launcher working folder"/>
+            </DockPanel>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <StackPanel>
+                <TextBlock Text="Terminal" Style="{StaticResource Label}"/>
+                <ComboBox x:Name="HostChoice" AutomationProperties.Name="Terminal" SelectionChanged="OptionChanged"/>
+              </StackPanel>
+              <StackPanel Grid.Column="2">
+                <TextBlock Text="Model" Style="{StaticResource Label}"/>
+                <ComboBox x:Name="ModelBox" AutomationProperties.Name="Model identifier" IsEditable="True" IsTextSearchEnabled="False" ToolTip="Leave empty for the CLI default. Catalog entries do not imply account access."/>
+              </StackPanel>
+            </Grid>
+            <StackPanel x:Name="ExpertTerminal" Visibility="Collapsed">
+              <UniformGrid Columns="2">
+                <StackPanel Margin="0,0,8,0">
+                  <TextBlock Text="Reasoning effort" Style="{StaticResource Label}"/>
+                  <ComboBox x:Name="EffortChoice" AutomationProperties.Name="Reasoning effort" SelectionChanged="OptionChanged"/>
+                </StackPanel>
+                <StackPanel Margin="8,0,0,0">
+                  <TextBlock Text="Codex profile" Style="{StaticResource Label}"/>
+                  <ComboBox x:Name="ProfileBox" AutomationProperties.Name="Codex profile" IsEditable="True" IsTextSearchEnabled="False"/>
+                </StackPanel>
+              </UniformGrid>
+              <UniformGrid Columns="2">
+                <StackPanel Margin="0,0,8,0">
+                  <TextBlock Text="Filesystem access" Style="{StaticResource Label}"/>
+                  <ComboBox x:Name="SandboxChoice" AutomationProperties.Name="Filesystem access" SelectionChanged="OptionChanged"/>
+                </StackPanel>
+                <StackPanel Margin="8,0,0,0">
+                  <TextBlock Text="Approvals" Style="{StaticResource Label}"/>
+                  <ComboBox x:Name="ApprovalChoice" AutomationProperties.Name="Approvals" SelectionChanged="OptionChanged"/>
+                </StackPanel>
+              </UniformGrid>
+              <WrapPanel>
+                <CheckBox x:Name="NoAlternate" Content="Keep terminal scrollback" Checked="OptionChanged" Unchecked="OptionChanged"/>
+                <CheckBox x:Name="NoDaemon" Content="Run without shared server" Checked="OptionChanged" Unchecked="OptionChanged"/>
+                <CheckBox x:Name="AutoReview" Content="Automatic approval review" Checked="OptionChanged" Unchecked="OptionChanged"/>
+                <CheckBox x:Name="Bypass" Content="Bypass sandbox and approvals" Foreground="{DynamicResource Warn}" Checked="OptionChanged" Unchecked="OptionChanged"/>
+              </WrapPanel>
+            </StackPanel>
+            <TextBlock x:Name="AccessText" Style="{StaticResource Note}"/>
+            <WrapPanel Margin="0,6,0,0">
+              <Button Content="Open Codex CLI" Click="TerminalClick" Style="{StaticResource Primary}"/>
+              <Button Content="Open terminal" Click="OpenTerminalClick"/>
+              <Button Content="Open folder" Click="OpenFolderClick"/>
+              <Button Content="Save as favorite" Click="FavoriteClick"/>
+            </WrapPanel>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Command preview" Style="{StaticResource Section}"/>
+            <TextBlock x:Name="CommandLine" FontFamily="Cascadia Mono, Consolas" Foreground="{DynamicResource Accent}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+            <WrapPanel>
+              <Button Content="Preview exact command" Click="PreviewTerminalClick"/>
+              <Button Content="Copy PowerShell command" Click="CopyCommandClick"/>
+            </WrapPanel>
+            <TextBox x:Name="TerminalPreview" Style="{StaticResource Output}" Visibility="Collapsed" AutomationProperties.Name="Exact command preview"/>
+            <TextBlock x:Name="LaunchLimit" Style="{StaticResource Note}" Margin="0"/>
+          </StackPanel></Border>
+        </StackPanel>
+        <StackPanel x:Name="SessionsPage" Visibility="Collapsed">
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Continue your work" Style="{StaticResource Section}"/>
+            <TextBlock x:Name="SessionFolder" Style="{StaticResource Note}"/>
+            <WrapPanel>
+              <Button Content="New session" Style="{StaticResource Primary}" Click="TerminalClick"/>
+              <Button x:Name="ResumeButton" Content="Resume…" Click="ResumeClick"/>
+              <Button x:Name="ForkButton" Content="Fork…" Click="ForkClick"/>
+              <Button x:Name="LastButton" Content="Resume latest" Click="LastClick"/>
+              <Button Content="Open terminal" Click="OpenTerminalClick"/>
+            </WrapPanel>
+            <DockPanel>
+              <Button x:Name="RefreshSessions" Content="Refresh inventory" DockPanel.Dock="Right" Click="InventoryClick" Margin="10,4,0,12"/>
+              <TextBox x:Name="SessionIdBox" AutomationProperties.Name="Session ID" ToolTip="Optional session UUID. Leave empty to use the official picker."/>
+            </DockPanel>
+            <TextBlock x:Name="SessionNote" Text="Paste a session ID or leave it empty for the official picker. Refresh to request local metadata from Codex." Style="{StaticResource Note}"/>
+            <ListBox x:Name="SessionList" MaxHeight="260" AutomationProperties.Name="Saved session metadata" SelectionChanged="SessionSelected">
+              <ListBox.ItemTemplate><DataTemplate>
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding Age}" Foreground="{DynamicResource Muted}" Margin="16,0,0,0"/>
+                  <TextBlock DockPanel.Dock="Left" Text="{Binding Folder}" Width="150" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding Id}" FontFamily="Consolas" FontSize="13"/>
+                </DockPanel>
+              </DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock x:Name="SessionMetadata" Style="{StaticResource Note}"/>
+            <WrapPanel>
+              <Button Content="Copy ID" Click="CopyIdClick"/>
+              <Button Content="Open project folder" Click="SessionProjectClick"/>
+              <Button Content="Clear selection" Click="ClearSelectionClick"/>
+              <Button x:Name="NextPage" Content="Next page" Click="MoreSessionsClick" Visibility="Collapsed"/>
+            </WrapPanel>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Local processes" Style="{StaticResource Section}"/>
+            <TextBlock x:Name="ProcessSummary" Foreground="{DynamicResource Blue}" Margin="0,0,0,8"/>
+            <TextBlock Text="Processes can support multiple chats. Codex does not report a reliable chat-to-PID association here." Style="{StaticResource Note}"/>
+            <TextBox x:Name="ProcessList" Style="{StaticResource Output}" MaxHeight="180" AutomationProperties.Name="Codex processes"/>
+            <Button Content="Refresh processes" Click="ProcessesClick" HorizontalAlignment="Left"/>
+          </StackPanel></Border>
+        </StackPanel>
+        <StackPanel x:Name="ProjectsPage" Visibility="Collapsed">
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Project folder" Style="{StaticResource Section}"/>
+            <TextBox Text="{Binding Text,ElementName=WorkingPath,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Current project"/>
+            <WrapPanel>
+              <Button Content="Open Codex CLI" Click="TerminalClick" Style="{StaticResource Primary}"/>
+              <Button Content="Browse…" Click="ChooseWorkingClick"/>
+              <Button Content="Save as favorite" Click="FavoriteClick"/>
+              <Button Content="Open folder" Click="OpenFolderClick"/>
+            </WrapPanel>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Favorites" Style="{StaticResource Section}"/>
+            <ListBox x:Name="Favorites" ItemTemplate="{StaticResource ProjectRow}" SelectionChanged="ProjectSelected" MaxHeight="210" AutomationProperties.Name="Favorite projects"/>
+            <TextBlock x:Name="FavoriteHint" Style="{StaticResource Note}" Text="Save a folder as a favorite to keep it here."/>
+            <TextBlock Text="Recent projects" Style="{StaticResource Section}" Margin="0,12,0,8"/>
+            <ListBox x:Name="Recents" ItemTemplate="{StaticResource ProjectRow}" SelectionChanged="ProjectSelected" MaxHeight="250" AutomationProperties.Name="Recently opened"/>
+            <WrapPanel><Button Content="Remove favorite" Click="UnfavoriteClick"/><Button Content="Forget folder" Click="ForgetClick"/></WrapPanel>
+            <TextBlock Style="{StaticResource Note}" Text="Forgetting a folder removes it from COG only. Your files stay in place." Margin="0"/>
+          </StackPanel></Border>
+        </StackPanel>
+        <StackPanel x:Name="UpdatesPage" Visibility="Collapsed">
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Official Codex CLI" Style="{StaticResource Section}"/>
+            <TextBlock x:Name="InstalledText" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+            <TextBlock x:Name="ChannelText" Style="{StaticResource Note}"/>
+            <TextBlock x:Name="SupportText" Style="{StaticResource Note}"/>
+            <TextBlock x:Name="UpdateProcesses" Margin="0,6,0,14"/>
+            <WrapPanel>
+              <Button x:Name="UpdateChecker" Content="Check for official updates" Click="UpdateCheckClick" Style="{StaticResource Primary}"/>
+              <Button Content="Release notes" Click="NotesClick"/>
+              <Button Content="Revalidate compatibility" Click="RevalidateClick"/>
+            </WrapPanel>
+            <TextBlock x:Name="LatestText" Style="{StaticResource Note}" Text="Update checks contact the public OpenAI Codex repository on GitHub."/>
+            <TextBox x:Name="UpdateCommand" Style="{StaticResource Output}" Visibility="Collapsed" AutomationProperties.Name="Official update command"/>
+            <WrapPanel>
+              <Button x:Name="CopyUpdate" Content="Copy update command" Click="CopyUpdateClick" IsEnabled="False"/>
+              <Button x:Name="RunUpdate" Content="Review and update…" Click="UpdateClick" IsEnabled="False"/>
+            </WrapPanel>
+            <TextBlock x:Name="UpdateReason" Foreground="{DynamicResource Warn}"/>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Release notes" Style="{StaticResource Section}"/>
+            <TextBox x:Name="ReleaseBody" Style="{StaticResource Output}" MaxHeight="370" AutomationProperties.Name="Official changelog"/>
+          </StackPanel></Border>
+        </StackPanel>
+        <StackPanel x:Name="AuthPage" Visibility="Collapsed">
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Codex sign-in" Style="{StaticResource Section}"/>
+            <TextBlock x:Name="AuthText" Text="Waiting for Codex…" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock x:Name="AuthHome" Style="{StaticResource Note}" Margin="0,8,0,16"/>
+            <TextBlock Text="Sign-in method" Style="{StaticResource Label}"/>
+            <ComboBox x:Name="LoginMode" AutomationProperties.Name="Login method"/>
+            <TextBlock Text="Device sign-in works with another browser or device. Browser sign-in uses your Windows HTTPS default. Only authorize a code you just requested." Style="{StaticResource Note}"/>
+            <WrapPanel>
+              <Button x:Name="LoginButton" Content="Sign in with ChatGPT" Style="{StaticResource Primary}" Click="LoginClick" IsEnabled="False"/>
+              <Button Content="Verify status" Click="AuthCheckClick"/>
+              <Button x:Name="CancelSignIn" Content="Cancel sign-in" Click="CancelLoginClick"/>
+            </WrapPanel>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Browser for device codes" Style="{StaticResource Section}"/>
+            <TextBlock x:Name="DeviceBrowserLabel" FontWeight="SemiBold"/>
+            <TextBlock x:Name="DefaultBrowserText" Style="{StaticResource Note}"/>
+            <Button Content="Browser settings" Click="NavigateClick" Tag="12" HorizontalAlignment="Left"/>
+            <TextBlock Text="COG asks Codex for sign-in status. It never imports browser cookies or reads your Codex credentials. A local login cannot guarantee server access." Style="{StaticResource Note}"/>
+          </StackPanel></Border>
+        </StackPanel>
+        <StackPanel x:Name="InstrumentsPage" Visibility="Collapsed">
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="Refresh instruments" Click="InfrastructureClick" Margin="0"/>
+              <TextBlock Text="Development instruments" Style="{StaticResource Section}" Margin="0"/>
+            </DockPanel>
+            <TextBlock x:Name="RegistryText" Style="{StaticResource Note}" Margin="0,9,0,16"/>
+            <Grid Margin="10,0,12,4" TextElement.Foreground="{DynamicResource Muted}" TextElement.FontSize="12">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="1.25*"/><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.1*"/></Grid.ColumnDefinitions>
+              <TextBlock Text="Instrument"/><TextBlock Grid.Column="1" Text="Version"/><TextBlock Grid.Column="2" Text="State"/><TextBlock Grid.Column="3" Text="Architecture"/><TextBlock Grid.Column="4" Text="Checked"/>
+            </Grid>
+            <Border Height="1" Background="{DynamicResource Line}"/>
+            <ListBox x:Name="ToolsList" SelectionChanged="ToolSelected" MaxHeight="380" AutomationProperties.Name="Development instruments">
+              <ListBox.ItemTemplate><DataTemplate>
+                <Grid ToolTip="{Binding Detail}" TextElement.FontSize="13">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="1.25*"/><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.1*"/></Grid.ColumnDefinitions>
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                  <TextBlock Grid.Column="1" Text="{Binding Version}"/>
+                  <TextBlock Grid.Column="2" Text="{Binding State}" Foreground="{Binding Brush}" FontSize="12"/>
+                  <TextBlock Grid.Column="3" Text="{Binding Architecture}" Foreground="{DynamicResource Muted}"/>
+                  <TextBlock Grid.Column="4" Text="{Binding Time}" Foreground="{DynamicResource Muted}"/>
+                </Grid>
+              </DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
+            <TextBox x:Name="ToolDetail" Style="{StaticResource Output}" AutomationProperties.Name="Selected instrument" Text="Choose an instrument to see its installation path, activation requirements and verification limits."/>
+            <WrapPanel><Button x:Name="VerifyTool" Content="Verify selected version…" Click="VerifyToolClick" IsEnabled="False"/><Button Content="Copy path" Click="CopyToolPathClick"/></WrapPanel>
+          </StackPanel></Border>
+        </StackPanel>
+        <StackPanel x:Name="SkillsPage" Visibility="Collapsed">
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Skills, plugins and MCP" Style="{StaticResource Section}"/>
+            <TextBlock Text="Ask the selected CLI for names and status. Marketplace listing can contact remote services. COG discards arguments, URLs and environment values." Style="{StaticResource Note}"/>
+            <WrapPanel>
+              <Button x:Name="SkillButton" Content="Local skills" Click="ExtensionsClick" Tag="skills"/>
+              <Button x:Name="PluginButton" Content="Installed plugins" Click="ExtensionsClick" Tag="plugin"/>
+              <Button x:Name="McpButton" Content="MCP servers" Click="ExtensionsClick" Tag="mcp"/>
+              <Button x:Name="FeatureButton" Content="Feature flags" Click="ExtensionsClick" Tag="features"/>
+            </WrapPanel>
+            <TextBox x:Name="ExtensionText" Style="{StaticResource Output}" AutomationProperties.Name="Extensions" MinHeight="90"/>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Codex home" Style="{StaticResource Section}"/>
+            <TextBlock x:Name="HomePathText" Style="{StaticResource Note}"/>
+            <ItemsControl x:Name="HomeContents">
+              <ItemsControl.ItemTemplate><DataTemplate>
+                <Grid Margin="0,5">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="1.05*"/><ColumnDefinition Width="1.7*"/></Grid.ColumnDefinitions>
+                  <TextBlock Text="{Binding Name}" FontFamily="Consolas"/><TextBlock Text="{Binding Status}" Grid.Column="1" Foreground="{DynamicResource Blue}"/><TextBlock Text="{Binding Description}" Grid.Column="2" Foreground="{DynamicResource Muted}"/>
+                </Grid>
+              </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel></Border>
+        </StackPanel>
+        <StackPanel x:Name="GuardianPage" Visibility="Collapsed">
+          <UniformGrid Columns="3" Margin="0,0,-10,6">
+            <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,10,10"><StackPanel><TextBlock Text="CPU" Style="{StaticResource Note}" Margin="0,0,0,5"/><TextBlock x:Name="CpuMetric" Text="—" FontSize="17" FontWeight="SemiBold"/></StackPanel></Border>
+            <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,10,10"><StackPanel><TextBlock Text="RAM" Style="{StaticResource Note}" Margin="0,0,0,5"/><TextBlock x:Name="RamMetric" Text="—" FontSize="17" FontWeight="SemiBold"/></StackPanel></Border>
+            <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,10,10"><StackPanel><TextBlock Text="GPU" Style="{StaticResource Note}" Margin="0,0,0,5"/><TextBlock x:Name="GpuMetric" Text="—" FontSize="17" FontWeight="SemiBold"/></StackPanel></Border>
+            <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,10,10"><StackPanel><TextBlock Text="GPU memory" Style="{StaticResource Note}" Margin="0,0,0,5"/><TextBlock x:Name="VramMetric" Text="—" FontSize="17" FontWeight="SemiBold"/></StackPanel></Border>
+            <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,10,10"><StackPanel><TextBlock Text="Project drive" Style="{StaticResource Note}" Margin="0,0,0,5"/><TextBlock x:Name="DiskMetric" Text="—" FontSize="17" FontWeight="SemiBold"/></StackPanel></Border>
+            <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,10,10"><StackPanel><TextBlock Text="Interface" Style="{StaticResource Note}" Margin="0,0,0,5"/><TextBlock x:Name="UiMetric" Text="—" FontSize="17" FontWeight="SemiBold"/></StackPanel></Border>
+          </UniformGrid>
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock x:Name="ResourceState" Style="{StaticResource Section}" Text="Local resources"/>
+            <TextBlock x:Name="MonitoringText" Style="{StaticResource Note}"/>
+            <WrapPanel>
+              <Button Content="Check now" Click="GuardianClick" Style="{StaticResource Primary}"/>
+              <Button Content="Monitoring settings" Click="NavigateClick" Tag="12"/>
+              <Button x:Name="InspectPermission" Content="Check workspace context…" Click="InspectClick"/>
+            </WrapPanel>
+            <ListBox x:Name="FindingsList" MinHeight="90" MaxHeight="295" AutomationProperties.Name="Guardian findings">
+              <ListBox.ItemTemplate><DataTemplate>
+                <Grid Margin="0,2">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <TextBlock Text="{Binding Label}" Foreground="{DynamicResource Blue}" FontWeight="SemiBold" VerticalAlignment="Top"/>
+                  <TextBlock Grid.Column="1" Text="{Binding Explanation}"/>
+                </Grid>
+              </DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
+            <Button Content="Review selected recovery" Click="RecoveryNavigate" HorizontalAlignment="Left"/>
+            <TextBox x:Name="EnvironmentText" Style="{StaticResource Output}" AutomationProperties.Name="Local environment details"/>
+          </StackPanel></Border>
+        </StackPanel>
+        <StackPanel x:Name="RecoveryPage" Visibility="Collapsed">
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Guided recovery" Style="{StaticResource Section}"/>
+            <TextBlock Text="Choose proposed paths in Settings. Review the change here before you authorize it." Style="{StaticResource Note}"/>
+            <ComboBox x:Name="RecipeChoice" AutomationProperties.Name="Recovery recipe" SelectionChanged="RecipeChanged"/>
+            <WrapPanel>
+              <Button Content="Prepare preview" Click="PrepareRecoveryClick"/>
+              <Button x:Name="ApplyRecoveryButton" Content="Review and apply…" Click="ApplyRecoveryClick" Style="{StaticResource Primary}" IsEnabled="False"/>
+            </WrapPanel>
+            <TextBox x:Name="RecoveryPreview" Style="{StaticResource Output}" AutomationProperties.Name="Recovery preview"/>
+            <TextBlock x:Name="RecoveryOutcome" AutomationProperties.LiveSetting="Polite"/>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Restore COG preferences" Style="{StaticResource Section}"/>
+            <TextBlock Text="Backups use Windows account encryption. Choose the fields to restore. Other preferences and Codex files stay unchanged." Style="{StaticResource Note}"/>
+            <WrapPanel>
+              <Button Content="Back up now" Click="BackupSettingsClick"/>
+              <Button Content="Export nonsecret preferences…" Click="ExportSettingsClick"/>
+            </WrapPanel>
+            <ComboBox x:Name="BackupChoice" AutomationProperties.Name="Settings backup" SelectionChanged="BackupChanged"/>
+            <TextBlock x:Name="BackupHash" Style="{StaticResource Note}" FontFamily="Consolas"/>
+            <ListBox x:Name="ChangesList" SelectionMode="Multiple" MaxHeight="220" AutomationProperties.Name="Select fields to restore"/>
+            <Button x:Name="RestoreButton" Content="Restore selected fields…" Click="RestoreSettingsClick" HorizontalAlignment="Left" IsEnabled="False"/>
+          </StackPanel></Border>
+        </StackPanel>
+        <StackPanel x:Name="VaultPage" Visibility="Collapsed">
+          <TextBlock Text="Current-user Windows DPAPI encryption. Never enter a ChatGPT password. Codex OAuth data remains with Codex." Margin="0,0,0,16"/>
+          <Border Style="{StaticResource Card}">
+          <StackPanel>
+          <ListBox x:Name="VaultList" MinHeight="100" MaxHeight="180" SelectionChanged="VaultSelection" AutomationProperties.Name="Saved credentials"/>
+          <WrapPanel Margin="0,16,0,0">
+          <Button Content="Reveal for 15 seconds…" Click="RevealClick"/>
+          <Button Content="Copy for 30 seconds…" Click="CopyClick"/>
+          <Button Content="Replace selected…" Click="ReplaceClick"/>
+          <Button Content="Delete selected…" Click="DeleteClick"/>
+          </WrapPanel>
+          <TextBlock x:Name="Revealed" FontFamily="Consolas"/>
+          <Button x:Name="UseKeyButton" Content="Use selected OpenAI API key for Codex…" Click="UseKeyClick" HorizontalAlignment="Left"/>
+          <WrapPanel>
+          <Button Content="Encrypted backup…" Click="BackupVaultClick"/>
+          <Button Content="Restore encrypted backup…" Click="RestoreVaultClick"/>
+          </WrapPanel>
+          <TextBlock Text="Backups belong to this Windows account. They are not portable credentials for another Windows account."/>
+          </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Card}">
+          <StackPanel>
+          <TextBlock x:Name="EditorTitle" Text="Add a credential" FontSize="20"/>
+          <TextBlock Text="Service / account label"/>
+          <TextBox x:Name="CredentialLabel" AutomationProperties.Name="Service label"/>
+          <TextBlock Text="Username (optional)"/>
+          <TextBox x:Name="CredentialUser" AutomationProperties.Name="Username"/>
+          <ComboBox x:Name="CredentialType" SelectedIndex="0" AutomationProperties.Name="Credential type">
+          <ComboBoxItem Content="OpenAI API key"/>
+          <ComboBoxItem Content="Third-party API key"/>
+          <ComboBoxItem Content="Service password (never ChatGPT)"/>
+          <ComboBoxItem Content="Service configuration"/>
+          </ComboBox>
+          <TextBlock Text="Secret / private configuration"/>
+          <PasswordBox x:Name="SecretInput" AutomationProperties.Name="Secret"/>
+          <WrapPanel>
+          <Button Content="Save encrypted credential" Click="SaveCredentialClick"/>
+          <Button Content="Clear editor" Click="ClearEditorClick"/>
+          </WrapPanel>
+          </StackPanel>
+          </Border>
+        </StackPanel>
+        <StackPanel x:Name="GitHubPage" Visibility="Collapsed">
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Git and GitHub CLI" Style="{StaticResource Section}"/>
+            <TextBlock x:Name="GithubText" Style="{StaticResource Note}" Text="Check the active account when you need GitHub. Local Codex launch works independently."/>
+            <WrapPanel>
+              <Button Content="Verify GitHub status" Click="GitHubStatusClick" Style="{StaticResource Primary}"/>
+              <Button Content="Connect GitHub…" Click="GithubLoginClick"/>
+            </WrapPanel>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Check repository access" Style="{StaticResource Section}"/>
+            <TextBox x:Name="RepoBox" Text="chatgptopenaiagi/COG" AutomationProperties.Name="GitHub repository"/>
+            <Button Content="Check repository" Click="RepositoryClick" HorizontalAlignment="Left"/>
+            <TextBlock x:Name="RepositoryResult" Style="{StaticResource Note}"/>
+          </StackPanel></Border>
+        </StackPanel>
+        <StackPanel x:Name="SettingsPage" Visibility="Collapsed">
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Preferences" Style="{StaticResource Section}"/>
+            <WrapPanel>
+              <CheckBox x:Name="ThemeChoice" Content="Dark theme" Checked="ThemeChanged" Unchecked="ThemeChanged"/>
+              <CheckBox x:Name="MonitorChoice" Content="Monitor while COG is open"/>
+            </WrapPanel>
+            <TextBlock Text="Monitoring interval in seconds (30–3600)" Style="{StaticResource Label}"/>
+            <TextBox x:Name="PollBox" Width="140" HorizontalAlignment="Left" AutomationProperties.Name="Monitoring interval"/>
+            <TextBlock Text="Browser for device codes" Style="{StaticResource Label}"/>
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="Browse…" Click="ChooseBrowserClick" Margin="10,4,0,12"/>
+              <ComboBox x:Name="BrowserChoices" IsEditable="True" IsTextSearchEnabled="False" AutomationProperties.Name="Browser executable"/>
+            </DockPanel>
+            <TextBlock x:Name="BrowserName" Style="{StaticResource Note}"/>
+            <CheckBox x:Name="ConfirmUngoogled" Content="I verified that this Chromium build is Ungoogled Chromium." Visibility="Collapsed"/>
+          </StackPanel></Border>
+          <Border x:Name="ExpertSettings" Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Executable selection" Style="{StaticResource Section}"/>
+            <TextBlock Text="Detected tools appear below. You can choose a trusted executable manually. Leave a field empty to discover it again." Style="{StaticResource Note}"/>
+            <TextBlock Text="Codex CLI" Style="{StaticResource Label}"/>
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="Browse…" Click="ChooseToolClick" Tag="Codex" Margin="10,4,0,12"/>
+              <TextBox x:Name="CodexPathBox" AutomationProperties.Name="Codex executable"/>
+            </DockPanel>
+            <TextBlock Text="PowerShell" Style="{StaticResource Label}"/>
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="Browse…" Click="ChooseToolClick" Tag="PowerShell" Margin="10,4,0,12"/>
+              <TextBox x:Name="PowerShellPathBox" AutomationProperties.Name="PowerShell executable"/>
+            </DockPanel>
+            <CheckBox x:Name="FollowChoice" Content="Follow CODEX_HOME or the default user directory" Checked="HomeChanged" Unchecked="HomeChanged"/>
+            <TextBox x:Name="CodexHomeBox" AutomationProperties.Name="Active Codex home"/>
+            <CheckBox x:Name="MxcChoice" Content="Use the verified MXC backend for workspace-write launches"/>
+            <TextBlock Text="Selecting MXC requests a separate disposable write check. Saved preferences apply to COG only." Style="{StaticResource Note}"/>
+          </StackPanel></Border>
+          <WrapPanel>
+            <Button Content="Review and save…" Style="{StaticResource Primary}" Click="SaveSettingsClick"/>
+            <Button Content="Discard edits" Click="ResetClick"/>
+          </WrapPanel>
+          <TextBlock Text="COG 3.0 • Adaptive Guardian Engineering Edition • Independent companion for Codex CLI" Style="{StaticResource Note}"/>
+        </StackPanel>
+        <StackPanel x:Name="DiagnosticsPage" Visibility="Collapsed">
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Independent checks" Style="{StaticResource Section}"/>
+            <ListBox x:Name="StateList" FontFamily="Consolas" MaxHeight="315" AutomationProperties.Name="Discovery states"/>
+            <WrapPanel>
+              <Button Content="Retry selected check" Click="RetryClick"/>
+              <Button Content="Cancel selected check" Click="CancelOneClick"/>
+              <Button Content="Revalidate compatibility" Click="RevalidateClick"/>
+            </WrapPanel>
+            <TextBlock Text="Detected installations" Style="{StaticResource Section}" Margin="0,10,0,6"/>
+            <TextBox x:Name="DiscoveryText" Style="{StaticResource Output}" AutomationProperties.Name="Discovered installations"/>
+            <TextBlock Text="Compatibility report" Style="{StaticResource Section}" Margin="0,10,0,6"/>
+            <TextBox x:Name="CapabilitiesText" Style="{StaticResource Output}" AutomationProperties.Name="Compatibility report"/>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Card}"><StackPanel>
+            <TextBlock Text="Diagnostic history" Style="{StaticResource Section}"/>
+            <TextBlock Text="Exports include check categories and timestamps. Paths, identities, prompts and credentials are excluded." Style="{StaticResource Note}"/>
+            <WrapPanel>
+              <Button Content="Export sanitized JSON…" Click="ExportDiagnosticsClick"/>
+              <Button Content="Copy sanitized report" Click="CopyDiagnosticsClick"/>
+              <Button Content="Clear history…" Click="ClearHistoryClick"/>
+            </WrapPanel>
+            <TextBox x:Name="LogText" Style="{StaticResource Output}" Height="170" AutomationProperties.Name="Diagnostic history"/>
+          </StackPanel></Border>
+        </StackPanel>
+      </Grid>
+      </ScrollViewer>
+    </DockPanel>
+  </Grid>
 </Window>
-

@@ -12,7 +12,7 @@ public partial class DeviceLoginWindow : Window
     private readonly CancellationTokenSource closed = new();
     private readonly DispatcherTimer countdown = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer clipboardTimer = new() { Interval = TimeSpan.FromSeconds(30) };
-    private readonly TemporaryCodeClipboard clipboard = new(() => Clipboard.ContainsText() ? Clipboard.GetText() : null, Clipboard.SetText, Clipboard.Clear);
+    private readonly TemporaryCodeClipboard clipboard;
     private DeviceCodeTerminal? terminal;
     private DeviceLoginUpdate current = new(DeviceLoginState.Checking);
     private bool finished;
@@ -21,11 +21,14 @@ public partial class DeviceLoginWindow : Window
     public Task<DeviceLoginResult?> Completion => completion.Task;
     public DeviceLoginResult? Result { get; private set; }
     public int? BrowserProcessId { get; private set; }
-    public DeviceLoginWindow(Settings settings, LoginCoordinator coordinator, bool fileCredentials = false)
+    public DeviceLoginWindow(Settings settings, LoginCoordinator coordinator, bool fileCredentials = false, TemporaryCodeClipboard? codeClipboard = null)
     {
         InitializeComponent(); this.settings = settings; this.coordinator = coordinator; this.fileCredentials = fileCredentials;
+        var sensitive=new PrivateClipboard();
+        clipboard=codeClipboard ?? new(sensitive.ReadOwned,sensitive.Write,sensitive.Clear);
+        TerminalButton.IsEnabled=System.IO.File.Exists(settings.PowerShellPath);
         HomeText.Text = settings.CodexHome;
-        Loaded += async (_, _) => await Run();
+        Loaded += async (_, _) => { SensitiveWindow.Protect(this,true); await Run(); };
         countdown.Tick += (_, _) => Tick();
         clipboardTimer.Tick += (_, _) => ClearClipboard();
         Closing += (_, _) => { isClosed = true; closed.Cancel(); coordinator.Cancel(); Cleanup(); };
@@ -35,7 +38,7 @@ public partial class DeviceLoginWindow : Window
         countdown.Start();
         try
         {
-            Result = await coordinator.StartDevice(settings, new Progress<DeviceLoginUpdate>(Apply), fileCredentials, closed.Token);
+            var progress=new Progress<DeviceLoginUpdate>(Apply); Result=await Task.Run(()=>coordinator.StartDevice(settings,progress,fileCredentials,closed.Token));
             if (!isClosed) Apply(new(Result.State));
         }
         catch { if (!isClosed) Apply(new(DeviceLoginState.Failed)); }
@@ -47,7 +50,7 @@ public partial class DeviceLoginWindow : Window
         current = update;
         bool hasCode = update.State is DeviceLoginState.AwaitingAuthorization or DeviceLoginState.CodeReady && DeviceOutputParser.IsCode(update.Code);
         CodeText.Text = hasCode ? update.Code : "—";
-        CopyButton.IsEnabled = BrowserButton.IsEnabled = hasCode;
+        CopyButton.IsEnabled = hasCode; BrowserButton.IsEnabled = hasCode && Browser.Supported(settings.BrowserPath);
         if (!hasCode) { ClearClipboard(); ExpiryText.Text = ""; }
         StateText.Text = update.State switch
         {
@@ -56,7 +59,7 @@ public partial class DeviceLoginWindow : Window
             DeviceLoginState.WaitingForCode => "WAITING FOR CODE · Requesting a readable authorization code…",
             DeviceLoginState.CodeReady => "CODE READY · Copy the code and open the authorization page.",
             DeviceLoginState.Starting => "Requesting a new code from the official Codex CLI…",
-            DeviceLoginState.AwaitingAuthorization => "Waiting for you to authorize in Ungoogled Chromium.",
+            DeviceLoginState.AwaitingAuthorization => "Waiting for authorization in your browser.",
             DeviceLoginState.Verifying => "Verifying login in this same Codex home…",
             DeviceLoginState.Succeeded => "Signed in with ChatGPT. Verified by the official Codex CLI.",
             DeviceLoginState.AlreadyAuthenticated => "This Codex home is already signed in with ChatGPT. No new login was started.",
@@ -91,7 +94,7 @@ public partial class DeviceLoginWindow : Window
     {
         if (finished || current.Code is null || current.ExpiresAt <= DateTimeOffset.UtcNow) return;
         try { using var browser = Process.Start(Browser.DeviceBrowser(settings, fileCredentials ? System.IO.Path.Combine(settings.CodexHome, "cog-browser") : LocalData.Root)); BrowserProcessId = browser?.Id; }
-        catch { ClipboardText.Text = "Unable to open the selected Ungoogled Chromium. Check Browser & settings."; }
+        catch { ClipboardText.Text = "Choose a supported browser or complete authorization on another device."; }
     }
     private void ShowTerminal(object sender, RoutedEventArgs e)
     {

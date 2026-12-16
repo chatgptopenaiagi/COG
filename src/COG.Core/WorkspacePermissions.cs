@@ -14,7 +14,13 @@ public static class WorkspacePermissions
         return matches[0].Groups[1].Value switch { "read-only" => WorkspacePermission.ReadOnly, "workspace-write" => WorkspacePermission.WorkspaceWrite, "danger-full-access" => WorkspacePermission.FullAccess, _ => WorkspacePermission.Unknown };
     }
     public static async Task<WorkspacePermission> Inspect(Settings settings, CancellationToken token = default) => ParseContext(await Processes.Run(
-        Processes.Codex(settings, false, "-c", "sandbox_mode=\"workspace-write\"", "debug", "prompt-input", "COG local permission context check"), 8, token));
+        Processes.Codex(settings, false, [..Backend(settings), "--config", "sandbox_mode=workspace-write", "debug", "prompt-input", "COG local permission context check"]), 8, token));
+    private static string[] Backend(Settings settings) => settings.UseMxcSandbox ? ["--config","windows.sandbox=mxc"] : [];
+    // This is the target of one explicit sandbox write test, never a new
+    // default terminal. MXC refuses packaged MSIX applications as targets.
+    public static string ProbeShell(Settings s) =>
+        string.IsNullOrEmpty(s.PowerShellPath) || s.PowerShellPath.Contains(@"\WindowsApps\",StringComparison.OrdinalIgnoreCase)
+            ? Processes.WindowsPowerShell : s.PowerShellPath;
     // Explicit recovery verification only. Passive Guardian checks do not create files or contact a model.
     public static async Task<WorkspaceProbeOutcome> VerifyMxc(Settings selected, CancellationToken token = default)
     {
@@ -30,7 +36,9 @@ public static class WorkspacePermissions
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return WorkspaceProbeOutcome.WindowsWriteDenied; }
             settings.WorkingDirectory = scratch;
             string command = "[IO.File]::WriteAllText(" + Processes.QuotePs(target) + ", 'COG_PERMISSION_WRITE_OK' + [char]10)";
-            var result = await Processes.Run(Processes.Codex(settings, false, "sandbox", "--include-managed-config", "--permission-profile", ":workspace", "-C", scratch, "--", settings.PowerShellPath, "-NoProfile", "-Command", command), 20, token);
+            var shell=ProbeShell(settings);
+            if(!Discovery.ValidFile(shell))return WorkspaceProbeOutcome.BackendUnavailable;
+            var result = await Processes.Run(Processes.Codex(settings, false, [..Backend(settings), "sandbox", "--include-managed-config", "--permission-profile", ":workspace", "--cd", scratch, "--", shell, "-NoProfile", "-Command", command]), 20, token);
             if (result.TimedOut) return WorkspaceProbeOutcome.TimedOut;
             if (result.ExitCode != 0) return WorkspaceProbeOutcome.BackendUnavailable;
             return File.Exists(target) && File.ReadAllText(target) == expected ? WorkspaceProbeOutcome.Verified : WorkspaceProbeOutcome.FileMissingOrIncorrect;

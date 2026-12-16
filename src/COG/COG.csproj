@@ -1,1 +1,14 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><ApplicationIcon>cog.ico</ApplicationIcon><ApplicationManifest>app.manifest</ApplicationManifest><AssemblyName>COG</AssemblyName><Product>COG — CLI ONLY GPT</Product></PropertyGroup><ItemGroup><ProjectReference Include="../COG.Core/COG.Core.csproj" /></ItemGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>cog.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>COG</AssemblyName>
+    <Product>COG — Adaptive Guardian Engineering Edition</Product>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../COG.Core/COG.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -18,27 +18,56 @@ public sealed record AuthStatus(AuthState State, string Message)
         return new(AuthState.Error, "Authentication status unavailable · inspect Codex in a terminal");
     }
 }
+public enum BrowserKind { Unknown, Edge, Chrome, Chromium, UngoogledChromium, Firefox, Brave, SystemDefault }
 public static class Browser
 {
     [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] private static extern uint AssocQueryString(uint flags, uint str, string assoc, string? extra, StringBuilder output, ref uint length);
-    public static bool IsChromium(string path)
-    {
-        if (!File.Exists(path) || !Path.GetFileName(path).Equals("chrome.exe", StringComparison.OrdinalIgnoreCase)) return false;
-        return FileVersionInfo.GetVersionInfo(path).ProductName?.Equals("Chromium", StringComparison.OrdinalIgnoreCase) == true;
-    }
     public static string DefaultHttps()
     {
-        var output = new StringBuilder(4096); uint length = 4096;
-        return AssocQueryString(0x1000, 2, "https", null, output, ref length) == 0 ? output.ToString() : "";
+        var output=new StringBuilder(4096); uint length=4096;
+        return AssocQueryString(0x1000,2,"https",null,output,ref length)==0 ? output.ToString() : "";
     }
-    public static bool CanStandardLogin(Settings settings) => IsChromium(settings.BrowserPath) && settings.UngoogledConfirmed &&
-        string.Equals(Path.GetFullPath(settings.BrowserPath), DefaultHttps(), StringComparison.OrdinalIgnoreCase);
-    public static ProcessStartInfo DeviceBrowser(Settings settings, string root)
+    public static BrowserKind Classify(string file,string product,bool confirmed=false) =>
+        (Path.GetFileName(file).ToLowerInvariant(),product.ToLowerInvariant()) switch
+        {
+            ("msedge.exe","microsoft edge")=>BrowserKind.Edge,
+            ("chrome.exe","google chrome" or "google chrome beta" or "google chrome canary")=>BrowserKind.Chrome,
+            ("chrome.exe" or "chromium.exe","chromium")=>confirmed ? BrowserKind.UngoogledChromium : BrowserKind.Chromium,
+            ("chrome.exe" or "chromium.exe","ungoogled chromium" or "ungoogled-chromium")=>BrowserKind.UngoogledChromium,
+            ("firefox.exe","firefox" or "mozilla firefox")=>BrowserKind.Firefox,
+            ("brave.exe","brave" or "brave browser")=>BrowserKind.Brave,
+            _=>BrowserKind.Unknown
+        };
+    public static BrowserKind Identify(string path,bool confirmed=false)
     {
-        if (!IsChromium(settings.BrowserPath) || !settings.UngoogledConfirmed) throw new InvalidOperationException("Select Chromium and confirm that it is your Ungoogled Chromium build.");
-        var profile = Path.Combine(root, "browser-profile"); LocalData.SecureDirectory(profile);
-        var info = Processes.StartInfo(settings.BrowserPath, "--user-data-dir=" + profile, "--no-first-run", "--new-window", "https://auth.openai.com/codex/device");
-        info.CreateNoWindow = false; return info;
+        if(!Discovery.ValidFile(path)) return BrowserKind.Unknown;
+        try
+        {
+            var kind=Classify(path,FileVersionInfo.GetVersionInfo(path).ProductName??"",confirmed);
+            return kind==BrowserKind.Unknown && Discovery.Paths.Equals(path,DefaultHttps()) ? BrowserKind.SystemDefault : kind;
+        }
+        catch {return BrowserKind.Unknown;}
+    }
+    public static string Label(BrowserKind kind)=>kind switch
+    {
+        BrowserKind.Edge=>"Microsoft Edge", BrowserKind.Chrome=>"Google Chrome",
+        BrowserKind.UngoogledChromium=>"Ungoogled Chromium", BrowserKind.SystemDefault=>"Windows default browser",
+        BrowserKind.Unknown=>"Unavailable", _=>kind.ToString()
+    };
+    public static bool IsChromium(string path)=>Identify(path) is BrowserKind.Chromium or BrowserKind.UngoogledChromium;
+    public static bool Supported(string path)=>Identify(path)!=BrowserKind.Unknown;
+    public static bool CanStandardLogin(Settings _) => Discovery.ValidFile(DefaultHttps());
+    public static ProcessStartInfo DeviceBrowser(Settings settings,string root)
+    {
+        var kind=Identify(settings.BrowserPath);
+        if (kind==BrowserKind.Unknown) throw new InvalidOperationException("Choose a supported browser or complete device sign-in on another device.");
+        if (kind==BrowserKind.SystemDefault) return new ProcessStartInfo(DeviceCodeTerminal.AuthorizationUrl){UseShellExecute=true};
+        if (kind==BrowserKind.Firefox) return Processes.StartInfo(settings.BrowserPath,"-new-window",DeviceCodeTerminal.AuthorizationUrl);
+        string dir=kind is BrowserKind.Chromium or BrowserKind.UngoogledChromium ? "browser-profile" : "browser-profile-"+kind;
+        var profile=Path.Combine(root,dir);
+        LocalData.SecureDirectory(profile);
+        var info=Processes.StartInfo(settings.BrowserPath,"--user-data-dir="+profile,"--no-first-run","--new-window",DeviceCodeTerminal.AuthorizationUrl);
+        info.CreateNoWindow=false; return info;
     }
 }
 public sealed partial class LoginCoordinator : IDisposable
@@ -56,6 +85,7 @@ public sealed partial class LoginCoordinator : IDisposable
             info.RedirectStandardInput = true; info.RedirectStandardOutput = true; info.RedirectStandardError = true;
             timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             current = Process.Start(info)!;
+            using var children=new ProcessLifetime(current);
             var stdout = current.StandardOutput.BaseStream.CopyToAsync(Stream.Null, timeout.Token); var stderr = current.StandardError.BaseStream.CopyToAsync(Stream.Null, timeout.Token);
             await current.StandardInput.WriteLineAsync(readKey().AsMemory(), timeout.Token); current.StandardInput.Close();
             var completion = Task.WhenAll(stdout, stderr, current.WaitForExitAsync(timeout.Token));
@@ -65,25 +95,27 @@ public sealed partial class LoginCoordinator : IDisposable
         }
         finally { Cancel(); current?.Dispose(); current = null; timeout?.Dispose(); timeout = null; Interlocked.Exchange(ref active, 0); }
     }
-    public async Task<int> Start(Settings settings, bool device, CancellationToken token = default)
+    public async Task<int> StartBrowser(Settings settings, CancellationToken token = default)
     {
         if (Interlocked.CompareExchange(ref active, 1, 0) != 0) throw new InvalidOperationException("A login is already in progress.");
         try
         {
-            if (!device && !Browser.CanStandardLogin(settings)) throw new InvalidOperationException("Standard login requires the selected Chromium to be Windows' HTTPS default. Use device login for an isolated profile.");
-            // Build/validate browser arguments before creating a login process.
-            var browser = device ? Browser.DeviceBrowser(settings, LocalData.Root) : null;
+            if (!Browser.CanStandardLogin(settings)) throw new InvalidOperationException("Choose a default browser in Windows or use device sign-in.");
             timeout = CancellationTokenSource.CreateLinkedTokenSource(token); timeout.CancelAfter(TimeSpan.FromMinutes(10));
-            current = Process.Start(Processes.Codex(settings, true, device ? ["login", "--device-auth"] : ["login"]))!;
-            if (browser is not null) Process.Start(browser)?.Dispose();
-            try { await current.WaitForExitAsync(timeout.Token); return current.ExitCode; }
-            catch (OperationCanceledException) { Cancel(); return -1; }
+            // External browsers and visible terminals remain user-owned. Stop
+            // waiting on cancellation, without killing their process trees.
+            using var visible=Process.Start(Processes.Codex(settings,true,"login"))!;
+            try { await visible.WaitForExitAsync(timeout.Token); return visible.ExitCode; }
+            catch (OperationCanceledException) { return -1; }
         }
-        finally { Cancel(); current?.Dispose(); current = null; timeout?.Dispose(); timeout = null; Interlocked.Exchange(ref active, 0); }
+        finally { timeout?.Dispose(); timeout=null; Interlocked.Exchange(ref active,0); }
     }
-    private void KillCurrent() { try { if (current is { HasExited: false }) current.Kill(true); } catch (InvalidOperationException) { } }
-    public void Cancel() { userCancelled = true; timeout?.Cancel(); KillCurrent(); }
-    public void Dispose() { timeout?.Cancel(); Cancel(); }
+    public void Cancel()
+    {
+        userCancelled=true;
+        try { timeout?.Cancel(); } catch(ObjectDisposedException) { }
+    }
+    public void Dispose() => Cancel();
 }
 public sealed record GithubStatus(string GitVersion, string GhVersion, string Account, bool Authenticated);
 public static class Github

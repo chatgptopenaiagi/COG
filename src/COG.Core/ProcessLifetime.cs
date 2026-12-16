@@ -21,6 +21,7 @@ internal sealed class ProcessLifetime : IDisposable
         if (handle.IsInvalid || !SetInformationJobObject(handle, 9, ref limits, (uint)Marshal.SizeOf<ExtendedLimits>()) || !AssignProcessToJobObject(handle, process.Handle))
         {
             handle.Dispose();
+            if(process.HasExited)return;
             try { if (!process.HasExited) process.Kill(true); } catch (InvalidOperationException) { }
             throw new InvalidOperationException("Windows could not establish a bounded process lifetime.");
         }

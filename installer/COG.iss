@@ -1,4 +1,7 @@
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "3.0.0"
+#ifndef Payload
+  #define Payload "..\artifacts\publish-3.0.0"
+#endif
 [Setup]
 AppId={code:ApplicationId}
 AppName=COG
@@ -14,17 +17,21 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.22000
 OutputDir=..\artifacts\release
-OutputBaseFilename=COG-Setup-2.0.0-win-x64
+OutputBaseFilename=COG-Setup-{#MyAppVersion}-win-x64
 SetupIconFile=..\src\COG\cog.ico
 UninstallDisplayIcon={app}\COG.exe
 VersionInfoVersion={#MyAppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-CloseApplications=yes
+CloseApplications=no
 RestartApplications=no
+RestartIfNeededByRun=no
+UninstallDisplayName=COG {#MyAppVersion} — Adaptive Guardian Engineering Edition
+VersionInfoProductName=COG Adaptive Guardian
+VersionInfoDescription=COG independent Windows companion installer
 [Files]
-Source: "..\artifacts\publish-2.0.0\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
 Name: "{autoprograms}\{code:ShortcutName}"; Filename: "{app}\COG.exe"
 Name: "{autodesktop}\{code:ShortcutName}"; Filename: "{app}\COG.exe"
@@ -65,5 +72,23 @@ begin
   Target := ExpandConstant('{param:DIR|}');
   Result := Result and (CompareText(Target, Expected) = 0);
   if not Result then MsgBox('Validation setup requires a unique ID and its separate COG-Validation directory.', mbError, MB_OK);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  CurrentFile: String;
+  Existing: TFileStream;
+begin
+  Result := '';
+  CurrentFile := ExpandConstant('{app}\COG.exe');
+  if FileExists(CurrentFile) then begin
+    try
+      Existing := TFileStream.Create(CurrentFile, fmOpenReadWrite or fmShareExclusive);
+      Existing.Free;
+    except
+      Result := 'COG cannot replace the existing application. Close that copy of COG and check folder access. Your Codex sessions can stay open.';
+      Exit;
+    end;
+  end;
 end;
 

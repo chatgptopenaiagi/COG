@@ -36,10 +36,14 @@ public partial class App : Application
                 System.IO.Directory.CreateDirectory(home);
                 settings.CodexHome = home;
                 var shells = await Discovery.PowerShell(settings.PowerShellPath);
-                settings.PowerShellPath = shells.First(p => p.Eligible).Path;
+                settings.PowerShellPath = shells.FirstOrDefault(p => p.Eligible)?.Path ?? "";
                 var codexes = await Discovery.Codex(settings);
-                settings.CodexPath = codexes.First(p => p.Eligible).Path;
-                if (!settings.UngoogledConfirmed || !Browser.IsChromium(settings.BrowserPath)) throw new InvalidOperationException();
+                var selected=codexes.First(p=>p.Eligible);
+                settings.CodexPath = selected.Path;
+                var probe=await Discovery.Verify(Discovery.Classify(selected.Path,"Isolated device login")!,settings,default);
+                var support=await new CapabilityEngine(LocalData.Root).Inspect(settings,selected,probe.Help,false,default);
+                if(!support.Has("login status") || !support.Has("device login") || !support.Has("credential store override"))throw new InvalidOperationException();
+                if(!Browser.Supported(settings.BrowserPath))settings.BrowserPath=Discovery.Browsers().FirstOrDefault()??"";
                 using var login = new LoginCoordinator();
                 var dialog = new DeviceLoginWindow(settings, login, fileCredentials: true);
                 dialog.ShowDialog(); await dialog.Completion;

@@ -33,7 +33,7 @@ public sealed class DiagnosticHistory(string root)
     public void Clear() { lock (gate) { if (File.Exists(FilePath)) File.Delete(FilePath); } }
     public string Export(IEnumerable<HealthFinding> findings) => JsonSerializer.Serialize(new
     {
-        version = "2.0.0", generatedUtc = DateTimeOffset.UtcNow,
+        version = "3.0.0", generatedUtc = DateTimeOffset.UtcNow,
         events = Read(), checks = findings.Select(f => new { category = f.Category.ToString(), status = f.Status.ToString(), check = f.Check.ToString(), recovery = f.Recovery?.ToString() })
     }, new JsonSerializerOptions { WriteIndented = true });
 }

@@ -1,115 +1,160 @@
 using System.Diagnostics;
 using System.IO;
-using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 using Microsoft.Win32;
 
 namespace Cog;
 
 public partial class MainWindow
 {
-    private readonly GuardianEngine guardian = new();
-    private readonly RecoveryEngine recovery = new(LocalData.Root);
-    private readonly DiagnosticHistory history = new(LocalData.Root);
-    private readonly StartupHealth startup = new(LocalData.Root);
-    private readonly CancellationTokenSource lifetime = new();
-    private bool previousStartupFailed;
+    private readonly GuardianEngine guardian=new();
     private GuardianReport? report;
-    private RecoveryPlan? recoveryPlan;
-    private void FillSettings()
+    private WorkspacePermission permission;
+    private GithubStatus? github;
+    private InfrastructureReport? infrastructure;
+    private void ApplyMonitor()
     {
-        BrowserChoices.Text = settings.BrowserPath; ConfirmUngoogled.IsChecked = settings.UngoogledConfirmed;
-        CodexPathBox.Text = settings.CodexPath; PowerShellPathBox.Text = settings.PowerShellPath;
-        CodexHomeBox.Text = settings.CodexHome; PollBox.Text = settings.PollSeconds.ToString();
-        MonitorChoice.IsChecked = settings.MonitorEnabled; ModelBox.Text = settings.Model; ProfileBox.Text = settings.CodexProfile; NoAlternate.IsChecked = settings.NoAlternateScreen;
-        MxcChoice.IsChecked = settings.UseMxcSandbox;
-        DefaultBrowserText.Text = "Windows HTTPS handler: " + Browser.DefaultHttps();
-        BackupChoice.ItemsSource = new SettingsStore(LocalData.Root).Backups();
+        monitor.Stop();
+        if(settings.MonitorEnabled && !closing)
+        {
+            monitor.Interval=TimeSpan.FromSeconds(Math.Clamp(settings.PollSeconds,30,3600));monitor.Start();
+        }
     }
-    private Settings ReadSettings()
+    private async Task MonitorOnce()
     {
-        var candidate = settings.Snapshot();
-        candidate.CodexPath = CodexPathBox.Text.Trim(); candidate.PowerShellPath = PowerShellPathBox.Text.Trim();
-        candidate.BrowserPath = BrowserChoices.Text.Trim(); candidate.UngoogledConfirmed = ConfirmUngoogled.IsChecked == true;
-        candidate.CodexHome = CodexHomeBox.Text.Trim(); candidate.WorkingDirectory = WorkingPath.Text.Trim();
-        candidate.PollSeconds = int.Parse(PollBox.Text); candidate.MonitorEnabled = MonitorChoice.IsChecked == true;
-        candidate.UseMxcSandbox = MxcChoice.IsChecked == true;
-        candidate.Model = ModelBox.Text.Trim(); candidate.CodexProfile = ProfileBox.Text.Trim(); candidate.NoAlternateScreen = NoAlternate.IsChecked == true;
-        candidate.Validate(); return candidate;
+        int sequence=revision;
+        var copy=settings.Snapshot();
+        var previous=cli;
+        if(previous==null || !await Task.Run(()=>Discovery.ValidFile(previous.Path)))
+            await CheckCli(true,sequence);
+        else
+        {
+            try
+            {
+                var response=await Task.Run(()=>Processes.Run(Processes.Codex(Discovery.ProbeSettings(copy,previous.Path),false,"--version"),5,lifetime.Token));
+                if(sequence!=revision || closing)return;
+                if(CapabilityEngine.VersionOf(response)!=previous.Version)await CheckCli(true,sequence);
+            }
+            catch {if(!closing)StatusBar.Text="Could not check the current Codex version.";}
+        }
+        if(sequence!=revision || closing)return;
+        var tasks=new List<Task>{CheckGuardian(),CheckHome(),CheckAuth()};
+        foreach(var key in new[]{Instrument.Git,Instrument.GitHub,Instrument.Node,Instrument.Npm})
+            if(instruments.TryGetValue(key,out var row) && !File.Exists(row.Path))tasks.Add(CheckUtility(key));
+        if(infrastructure!=null)tasks.Add(CheckInfrastructure());
+        await Task.WhenAll(tasks);
     }
-    private void ApplyTerminalOptions()
+    private async Task CheckGuardian()
     {
-        settings.Model = ModelBox.Text.Trim(); settings.CodexProfile = ProfileBox.Text.Trim(); settings.NoAlternateScreen = NoAlternate.IsChecked == true; settings.Validate();
+        if(guardian.IsRunning || closing)return;
+        var snapshot=settings.Snapshot();
+        snapshot.WorkingDirectory=ProjectPath;
+        var support=caps;var account=github;
+        var watch=Stopwatch.StartNew();
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+        UiMetric.Text=$"{watch.ElapsedMilliseconds} ms dispatch";
+        await Check(Instrument.Guardian,22,async token=>
+        {
+            var resources=ResourceMonitor.Sample(snapshot.WorkingDirectory,token);
+            var findings=await guardian.Check(snapshot,LocalData.Root,previousStartupFailed,token,support,account,permission);
+            return (Resources:await resources,Report:findings);
+        },result=>
+        {
+            var sample=result.Resources;report=result.Report;
+            CpuMetric.Text=sample.CpuText;RamMetric.Text=sample.MemoryText;GpuMetric.Text=sample.Gpu;
+            VramMetric.Text=sample.Vram;DiskMetric.Text=sample.DiskText;
+            ResourceState.Text=sample.Summary;
+            MonitoringText.Text=(settings.MonitorEnabled?$"Checking every {settings.PollSeconds} seconds while COG is open.":"Manual checks only.")+
+                $"   {sample.Adapter}   •   {sample.Checked.ToLocalTime():T}\n"+(sample.Processes.Length==0?"No Codex processes observed.":CodexProcesses.Summary(sample.Processes));
+            FindingsList.ItemsSource=report.Findings;
+            EnvironmentText.Text=report.TechnicalDetails;
+            RenderProcesses(sample.Processes);
+            bool degraded=report.Findings.Any(f=>f.Status==HealthStatus.NeedsAttention);
+            try{history.Add(DiagnosticCategory.System,degraded?DiagnosticOutcome.NeedsAttention:DiagnosticOutcome.Ready);}catch{}
+            return (degraded?InstrumentState.DEGRADED:InstrumentState.AVAILABLE,degraded?"Review individual findings":sample.Summary);
+        });
     }
-    private void ModeChanged(object sender, SelectionChangedEventArgs e)
+    private async void GuardianClick(object sender,RoutedEventArgs e)=>await CheckGuardian();
+    private async void InspectClick(object sender,RoutedEventArgs e)
     {
-        if (ExpertTerminal is null) return;
-        settings.ExpertMode = ModeChoice.SelectedIndex == 1;
-        ExpertTerminal.Visibility = EnvironmentText.Visibility = DiscoveryText.Visibility = settings.ExpertMode ? Visibility.Visible : Visibility.Collapsed;
-        FullAccess.IsChecked = false;
-    }
-    private void ThemeChanged(object sender, RoutedEventArgs e)
-    {
-        if (ThemeChoice is null) return;
-        settings.DarkTheme = ThemeChoice.IsChecked == true;
-        var resources = Application.Current.Resources;
-        resources["Ink"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(settings.DarkTheme ? "#EDF4F8" : "#172B3A"));
-        resources["Surface"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(settings.DarkTheme ? "#18242E" : "#F3F6F8"));
-        resources["Panel"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(settings.DarkTheme ? "#263846" : "#FFFFFF"));
-        resources["ControlSurface"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(settings.DarkTheme ? "#334C5D" : "#E3EEEF"));
-    }
-    private void PreviewTerminalClick(object sender, RoutedEventArgs e)
-    {
-        try { settings.WorkingDirectory = WorkingPath.Text; ApplyTerminalOptions(); var info = Processes.Terminal(settings, settings.ExpertMode && FullAccess.IsChecked == true); TerminalPreview.Text = "CODEX_HOME=" + settings.CodexHome + "\n" + Processes.QuotePs(info.FileName) + " " + string.Join(" ", info.ArgumentList.Select(Processes.QuotePs)); }
-        catch { Error("Choose existing tool and project paths, and valid model/profile identifiers."); }
-    }
-    private void RecoveryNavigate(object sender, RoutedEventArgs e)
-    {
-        Navigation.SelectedIndex = 4;
-        if (FindingsList.SelectedItem is HealthFinding { Recovery: { } recipe }) RecipeChoice.SelectedItem = recipe;
-        else if (report?.Findings.FirstOrDefault(f => f.Recovery.HasValue)?.Recovery is { } first) RecipeChoice.SelectedItem = first;
-    }
-    private void PrepareRecoveryClick(object sender, RoutedEventArgs e)
-    {
+        if(caps?.Has("sandbox probe")!=true || !Confirm("Ask Codex to render its local workspace-write context? The CLI may load project instructions. COG keeps only the permission result."))return;
         try
         {
-            var recipe = (RecoveryRecipe)RecipeChoice.SelectedItem;
-            var candidate = ReadSettings();
-            if (recipe == RecoveryRecipe.WorkspacePermissions) candidate.UseMxcSandbox = true;
-            recoveryPlan = recovery.Prepare(recipe, candidate);
-            var finding = report?.Findings.FirstOrDefault(f => f.Recovery == recipe);
-            RecoveryPreview.Text = "DIAGNOSIS\n" + (finding?.Explanation ?? "No matching failure in the latest check. Review this selection before proceeding.") + "\n\nPROPOSED ACTION\n" + recoveryPlan.Explanation + "\n\nEXACT SCOPE\n" + recoveryPlan.Preview;
-            ApplyRecoveryButton.IsEnabled = true; RecoveryOutcome.Text = "Preview ready. No changes have been made.";
+            var selected=settings.Snapshot();selected.WorkingDirectory=ProjectPath;
+            permission=await Task.Run(()=>WorkspacePermissions.Inspect(selected,lifetime.Token));
+            await CheckGuardian();
         }
-        catch { recoveryPlan = null; ApplyRecoveryButton.IsEnabled = false; Error("Complete valid proposed paths in Settings before preparing recovery."); }
+        catch{Error("The selected CLI could not report its workspace context.");}
     }
-    private async void ApplyRecoveryClick(object sender, RoutedEventArgs e)
+    private async Task CheckInfrastructure()
     {
-        if (recoveryPlan is not { } plan || refreshing || login.IsActive) return;
-        if (plan.Recipe == RecoveryRecipe.CodexLogin) { LoginClick(sender, e); return; }
-        if (plan.Recipe == RecoveryRecipe.GithubLogin) { GithubLoginClick(sender, e); return; }
-        if (!Confirm(plan.Explanation + "\n\n" + plan.Preview + "\n\nAuthorize this change?")) return;
-        ApplyRecoveryButton.IsEnabled = false;
-        try
+        RegistryText.Text="Checking local paths, package versions and registry fingerprints…";
+        string home=settings.CodexHome;
+        await Check(Instrument.Infrastructure,30,token=>Infrastructure.Inspect(home,token),result=>
         {
-            history.Add(DiagnosticCategory.Recovery, DiagnosticOutcome.Started);
-            var result = await recovery.Execute(plan, true, lifetime.Token);
-            history.Add(DiagnosticCategory.Recovery, result.Recovered ? DiagnosticOutcome.Completed : result.RolledBack ? DiagnosticOutcome.RolledBack : DiagnosticOutcome.Failed);
-            RecoveryOutcome.Text = result.Explanation;
-            if (result.Recovered) { settings = new SettingsStore(LocalData.Root).Load(); if (plan.Recipe == RecoveryRecipe.Startup) previousStartupFailed = false; FillSettings(); }
-            await Refresh(false);
-        }
-        catch { Error("Recovery did not complete. Review the preserved settings and diagnostic status."); }
-        finally { recoveryPlan = null; }
+            infrastructure=result;RenderInstruments();
+            RegistryText.Text="Android   "+result.Android.Note+"\nUniversal   "+result.Universal.Note;
+            return (result.Android.State==InstrumentState.DEGRADED || result.Universal.State==InstrumentState.DEGRADED?
+                InstrumentState.DEGRADED:InstrumentState.AVAILABLE,"Read-only tool inventory");
+        });
+        if(readiness[Instrument.Infrastructure].State is InstrumentState.FAILED or InstrumentState.CANCELLED)
+            RegistryText.Text=readiness[Instrument.Infrastructure].Detail;
     }
-    private async void RestoreSettingsClick(object sender, RoutedEventArgs e)
+    private sealed record ToolView(InstrumentRow Row,System.Windows.Media.Brush Brush)
     {
-        if (BackupChoice.SelectedItem is not string backup || login.IsActive || refreshing) return;
-        if (!Confirm("Restore this current-user encrypted COG settings backup? Current settings will be backed up first. Codex credentials will not be changed.")) return;
-        try { var store = new SettingsStore(LocalData.Root); store.Restore(backup, true, store.Fingerprint); settings = store.Load(); WorkingPath.Text = settings.WorkingDirectory; ModeChoice.SelectedIndex = settings.ExpertMode ? 1 : 0; ThemeChoice.IsChecked = settings.DarkTheme; FillSettings(); await Refresh(true); }
-        catch { Error("This settings backup could not be restored. Existing data has been preserved."); }
+        public string Name=>Row.Name;
+        public string Version=>Row.Version;
+        public InstrumentState State=>Row.State;
+        public string Architecture=>Row.Architecture;
+        public string Time=>Row.Time;
+        public string Detail=>Row.Detail;
+    }
+    private void RenderInstruments()
+    {
+        var selected=(ToolsList.SelectedItem as ToolView)?.Name;
+        var rows=instruments.Values.ToList();
+        InstrumentRow Core(string name,Installation? installed,Instrument key) => new(name,installed?.Version??"—",installed?.Path??"",
+            installed==null?readiness[key].State:InstrumentState.AVAILABLE,installed?.Source??"Retry detection",
+            installed==null?"—":Path.GetExtension(installed.Path).ToLowerInvariant() is ".ps1" or ".cmd" or ".js"?"Script":"Windows",
+            installed?.Detail??"Not verified",readiness[key].CheckedAt);
+        rows.Add(Core("Codex CLI",cli,Instrument.Codex));rows.Add(Core("PowerShell",shell,Instrument.PowerShell));
+        rows.AddRange(systemTools);
+        if(shellChoices.FirstOrDefault(c=>c.Channel==Distribution.WindowsPowerShell) is {} legacy)
+            rows.Add(new("Windows PowerShell",legacy.Version,legacy.Path,InstrumentState.AVAILABLE,"Windows system directory",
+                "Windows","Legacy host. Distinct from PowerShell 7.",readiness[Instrument.PowerShell].CheckedAt));
+        if(infrastructure!=null)rows.AddRange(infrastructure.Rows);
+        var views=rows.OrderBy(r=>r.Name).Select(r=>new ToolView(r,Paint(r.State==InstrumentState.AVAILABLE?"Accent":"Warn"))).ToArray();
+        ToolsList.ItemsSource=views;
+        ToolsList.SelectedItem=views.FirstOrDefault(r=>r.Name==selected);
+    }
+    private async void InfrastructureClick(object sender,RoutedEventArgs e)=>await CheckInfrastructure();
+    private void ToolSelected(object sender,SelectionChangedEventArgs e)
+    {
+        if(ToolDetail==null)return;
+        var row=(ToolsList.SelectedItem as ToolView)?.Row;
+        ToolDetail.Text=row?.Detail??"Select a tool for its path, activation requirements and verification details.";
+        VerifyTool.IsEnabled=row!=null;
+    }
+    private async void VerifyToolClick(object sender,RoutedEventArgs e)
+    {
+        if(ToolsList.SelectedItem is not ToolView view)return;
+        switch(view.Name)
+        {
+            case "Codex CLI": await CheckCli(true,revision);break;
+            case "PowerShell": await CheckShell();break;
+            case "Windows PowerShell": await CheckShell();break;
+            case "Windows Terminal" or "Command Prompt" or "Codex Desktop": await CheckTerminal();break;
+            case "Git": await CheckUtility(Instrument.Git);break;
+            case "GitHub CLI": await CheckUtility(Instrument.GitHub);break;
+            case "Node.js": await CheckUtility(Instrument.Node);break;
+            case "NPM": await CheckUtility(Instrument.Npm);break;
+            default: await CheckInfrastructure();break;
+        }
+    }
+    private void CopyToolPathClick(object sender,RoutedEventArgs e)
+    {
+        if(ToolsList.SelectedItem is ToolView view)Copy(view.Row.Path,"Tool path copied.");
     }
     private void BackupVaultClick(object sender, RoutedEventArgs e)
     {
@@ -139,30 +184,5 @@ public partial class MainWindow
         if (!Confirm("Clear COG diagnostic and activity history? Credentials and settings will be preserved.")) return;
         try { history.Clear(); foreach (var path in new[] { log.FilePath, log.FilePath + ".1" }) if (File.Exists(path)) File.Delete(path); UpdateHistory(); StatusBar.Text = "Diagnostic history cleared."; } catch { Error("History could not be cleared."); }
     }
-    private async void GithubLoginClick(object sender, RoutedEventArgs e)
-    {
-        if (refreshing || login.IsActive) return;
-        try
-        {
-            var status = await Github.Check(lifetime.Token);
-            if (status.Authenticated) { StatusBar.Text = "GitHub is already connected. Existing authentication was preserved."; return; }
-            var gh = Discovery.OnPath("gh.exe").FirstOrDefault();
-            if (gh is null || !Browser.IsChromium(settings.BrowserPath) || !settings.UngoogledConfirmed || !File.Exists(settings.PowerShellPath)) { Error("Select PowerShell and Ungoogled Chromium first. GitHub CLI must already be installed."); return; }
-            if (!Confirm(RecoveryEngine.Describe(RecoveryRecipe.GithubLogin) + "\n\ngh auth login --hostname github.com --web\nBrowser: " + settings.BrowserPath)) return;
-            var info = Processes.StartInfo(settings.PowerShellPath, "-NoLogo", "-NoProfile", "-Command", "& " + Processes.QuotePs(gh) + " auth login --hostname github.com --web; Read-Host 'Press Enter to close'");
-            info.CreateNoWindow = false; info.Environment["GH_BROWSER"] = "\"" + settings.BrowserPath + "\"";
-            Process.Start(info)?.Dispose(); StatusBar.Text = "Complete GitHub authorization in the visible terminal, then click Verify GitHub status.";
-        }
-        catch { Error("GitHub login could not start. Your existing authentication was preserved."); }
-    }
-    private async void RepositoryClick(object sender, RoutedEventArgs e)
-    {
-        if (!Regex.IsMatch(RepoBox.Text, @"\A[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+\z")) { Error("Enter a repository as owner/name."); return; }
-        var gh = Discovery.OnPath("gh.exe").FirstOrDefault(); if (gh is null) { Error("GitHub CLI is unavailable."); return; }
-        RepositoryResult.Text = "Checking the selected GitHub repository…";
-        var result = await Processes.Run(Processes.StartInfo(gh, "repo", "view", RepoBox.Text, "--json", "nameWithOwner", "--jq", ".nameWithOwner"), 10, lifetime.Token);
-        RepositoryResult.Text = result.ExitCode == 0 && result.Output.Trim().Equals(RepoBox.Text, StringComparison.OrdinalIgnoreCase) ? "Repository connection verified." : "Repository could not be verified. Check its name, connection and account access.";
-    }
-    private void LearnClick(object sender, RoutedEventArgs e) => MessageBox.Show(this,
-        "PowerShell is the Windows command environment that starts your development tools.\n\nCodex CLI is OpenAI's coding agent in your terminal. Choose a project folder, ask for a small task, then review its actions and changes.\n\nAuthentication confirms that you are authorized to use an account. Only authorize the current code shown in COG.\n\nGitHub stores source code and supports collaboration. A GitHub account is optional for local Codex tasks.\n\nGuardian checks your environment. Recovery explains a proposed change and waits for your approval. Encrypted COG settings backups support undo; Codex authentication stays with Codex.\n\nExpert Mode shows paths and command previews. Full access always requires a separate choice and confirmation.", "Learn about COG", MessageBoxButton.OK, MessageBoxImage.Information);
+
 }
