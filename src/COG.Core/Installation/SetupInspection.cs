@@ -191,7 +191,9 @@ public static class SetupInspection
         var recovery=store.Pending()!=null?"An interrupted transaction needs review.":Directory.Exists(store.Cache) &&
             Directory.EnumerateFiles(store.Cache,"*.part").Any()?"Partial downloads found. Retry to resume.":"";
         var statuses=new System.Collections.Concurrent.ConcurrentDictionary<ToolId,ToolStatus>();
-        await Parallel.ForEachAsync(selection.Distinct(),new ParallelOptions{MaxDegreeOfParallelism=4,CancellationToken=cancel},async (id,ct)=>
+        var requested=selection.Distinct().ToArray();
+        var tools=requested.Concat(requested.Select(id=>index.Selected(id)?.Runtime).OfType<ToolId>()).Distinct();
+        await Parallel.ForEachAsync(tools,new ParallelOptions{MaxDegreeOfParallelism=4,CancellationToken=cancel},async (id,ct)=>
         {
             string? path=null;
             var owner=Ownership.Unknown;
@@ -221,7 +223,14 @@ public static class SetupInspection
                 {
                     if(!File.Exists(path) || await InstallFiles.Hash(path,ct)!=receipt.Fingerprint)
                         throw new InvalidDataException("This private program is missing or has changed. Repair it before use.");
-                    if(thorough)await new InstallEngine(store,new()).VerifyReceipt(receipt,index,ct);
+                    if(id==ToolId.Acp && (index.AcpCodex??receipt.ExternalCodex) is {} cli &&
+                        !LauncherIdentity.CanProbe(ToolId.Codex,cli,index))
+                    {
+                        statuses[id]=new(id,index.AcpCodex!=null?Health.Untested:Health.Damaged,receipt.Version,path,owner,
+                            index.AcpCodex!=null?"The Codex override changed. Review it in Codex ACP or test the adapter default.":
+                            "The shared Codex launcher is missing or changed. Repair ACP to resolve a compatible dependency.");return;
+                    }
+                    if(thorough)await new InstallEngine(store,new()).VerifyReceipt(receipt,index,ct,useOverride:true);
                     statuses[id]=new(id,Health.Verified,receipt.Version,path,owner,thorough?"All recorded files and runtime verified.":
                         "Launcher fingerprint matches the verified installation.",receipt.Architecture,
                         thorough?DateTimeOffset.UtcNow:receipt.VerifiedAt,receipt.Publisher,receipt.Capabilities);return;
@@ -244,7 +253,7 @@ public static class SetupInspection
                 var probe=await Probe(id,path,owner,ct);
                 if(id==ToolId.Acp && thorough)
                 {
-                    var result=await AcpProtocol.Test(new(path,Discovery.NodePath(),index.AcpCodex),ct);
+                    var result=await AcpProtocol.Test(new(path,Discovery.NodePath(),index.AcpCodex),ct,index:index);
                     probe=probe with {Capabilities=result.Capabilities,Detail=result.Summary};
                 }
                 if(id==ToolId.Codex && !probe.Working)
@@ -259,6 +268,25 @@ public static class SetupInspection
             catch(OperationCanceledException){throw;}
             catch(Exception e){statuses[id]=new(id,Health.Damaged,Path:path??"",Owner:owner,Detail:SetupMessages.Describe(e));}
         });
+        // Wait for this scan's independent probes. A valid script hash alone
+        // cannot establish that its runtime still works or meets its constraints.
+        foreach(var id in requested)
+        {
+            if(index.Selected(id) is not {Runtime:{} dependency} receipt ||
+                !statuses.TryGetValue(dependency,out var parent) || parent.Working && receipt.Accepts(parent.Version))continue;
+            if(!statuses[id].Working)
+            {
+                if(statuses[id].Status!=Health.Damaged)continue;
+                try
+                {
+                    if(await InstallFiles.Fingerprint(receipt.Directory,cancel)!=receipt.TreeHash)continue;
+                }
+                catch(Exception e) when(e is IOException or UnauthorizedAccessException or InvalidDataException){continue;}
+            }
+            statuses[id]=new(id,Health.Incompatible,receipt.Version,receipt.FullName,Ownership.CogManaged,
+                "The package needs a working, compatible "+dependency.Label()+". Repair the runtime and recheck this package.",
+                receipt.Architecture,receipt.VerifiedAt,receipt.Publisher){MissingRuntime=dependency};
+        }
         return new(machine,new(statuses),recovery);
     }
 }

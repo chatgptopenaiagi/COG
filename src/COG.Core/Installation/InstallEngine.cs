@@ -89,12 +89,9 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
         var changes=plan.Changes;
         if(changes.Any(e=>e.Release!.Format==PackageFormat.Setup && (e.Id!=ToolId.Cog || e!=changes[^1])))
             throw new InvalidOperationException("The COG installer can only run after all other components. Refresh the plan.");
-        var packages=changes.SelectMany(p=>p.Release!.Files).DistinctBy(f=>f.Hash).ToArray();
-        long bytes=packages.Where(f=>!File.Exists(Path.Combine(store.Cache,f.Hash+(f.NpmLocation!=null?".tgz":".package"))))
-            .Sum(f=>f.Bytes??16_777_216L);
-        bool sameDrive=Discovery.Paths.Equals(Path.GetPathRoot(index.Location),Path.GetPathRoot(store.Cache));
-        PackageTransport.CheckSpace(store.Cache,bytes);
-        PackageTransport.CheckSpace(index.Location,plan.DiskEstimate-plan.KnownBytes+(sameDrive?bytes:0));
+        progress?.Report(new(changes[0].Id,InstallStage.Planning,"Checking local packages and available disk space"));
+        var budget=await InstallBudget.Measure(plan,store.Cache,cancel);
+        budget.Check(store.Cache,index.Location);
         int completed=0;
         foreach(var entry in changes)
         {
@@ -180,11 +177,14 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
                     if(id==ToolId.Python)await RuntimeInstaller.ConfigurePython(program,cancel);
                     At(InstallStage.Validating,"Running the selected runtime in an isolated environment");
                     var caps=await RuntimeInstaller.Verify(id,program,release.Version,index,cli,cancel,
-                        option=>At(InstallStage.Validating,"First Codex "+option+" check timed out. Retrying once with a 60-second limit."));
+                        option=>At(InstallStage.Validating,"First Codex "+option+" check timed out. Retrying once with a 60-second limit."),
+                        release.CodexRange);
                     var receipt=new InstallReceipt(key,id,release.Version,folder,relative,release.Source,release.PackageId,
                         evidence,await InstallFiles.Hash(program,cancel),await InstallFiles.Fingerprint(folder,cancel),
                         DateTimeOffset.UtcNow,Tools.Platform,entry.Dependencies,caps,cli,cli==null?release.SuppliedCodex:null)
-                        {Companions=await RuntimeInstaller.Companions(id,folder,program,cancel)};
+                        {Companions=await RuntimeInstaller.Companions(id,folder,program,cancel),
+                            NodeRanges=release.NodeRanges??[],CodexRange=release.CodexRange};
+                    await CheckDependents(receipt,plan,cancel);
                     cancel.ThrowIfCancellationRequested();
                     At(InstallStage.Activating,"Rechecking running programs before switching the active version");
                     await CheckActive(index,id,cancel);
@@ -294,12 +294,33 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
         Finish(item,status,"Recovered transaction",null,action,committed);
         return action;
     }
-    public async Task VerifyReceipt(InstallReceipt receipt,InstallIndex index,CancellationToken token)
+    async Task CheckDependents(InstallReceipt next,InstallPlan? plan,CancellationToken token)
+    {
+        if(next.Id is not (ToolId.Node or ToolId.Git or ToolId.Java))return;
+        // A trial selection exists in memory only. Do not switch a working
+        // runtime before checking the packages depending on the new version.
+        var trial=store.Load();
+        trial.Activate(next);
+        foreach(var item in trial.Versions.Where(r=>r.Runtime==next.Id && trial.Selected(r.Id)?.Key==r.Key))
+        {
+            var decision=plan?.Entries.FirstOrDefault(e=>e.Id==item.Id);
+            if(decision?.Changes==true)continue;
+            if(!item.Accepts(next.Version))
+                throw new InvalidOperationException("The selected runtime is not compatible with "+item.Id.Label()+". Review both versions.");
+            // Only execute a dependent when it is included in the approved
+            // plan. A broken unrelated package must not prevent a repair.
+            if(decision?.Current.MissingRuntime==next.Id || decision?.Current.Working==true)
+                await VerifyReceipt(item,trial,token,useOverride:true);
+        }
+    }
+    public async Task VerifyReceipt(InstallReceipt receipt,InstallIndex index,CancellationToken token,bool useOverride=false)
     {
         if(!File.Exists(receipt.FullName) || receipt.Fingerprint!=await InstallFiles.Hash(receipt.FullName,token) ||
             receipt.TreeHash!=await InstallFiles.Fingerprint(receipt.Directory,token))
             throw new InvalidDataException("The private installation has missing or changed files. Select Repair.");
-        await RuntimeInstaller.Verify(receipt.Id,receipt.FullName,receipt.Version,index,receipt.ExternalCodex,token);
+        string? selected=useOverride && receipt.Id==ToolId.Acp?index.AcpCodex:null;
+        await RuntimeInstaller.Verify(receipt.Id,receipt.FullName,receipt.Version,index,selected??receipt.ExternalCodex,token,
+            requiredCodexRange:selected==null?receipt.CodexRange:null);
     }
     public async Task Restore(Guid key,CancellationToken token)
     {
@@ -310,6 +331,7 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
         var current=index.Selected(prior.Id);
         var now=DateTimeOffset.UtcNow;
         await VerifyReceipt(prior,index,token);
+        await CheckDependents(prior,null,token);
         await CheckActive(index,prior.Id,token);token.ThrowIfCancellationRequested();
         var item=new PendingInstall(Guid.NewGuid(),now,PlanAction.Restore,prior.Id,InstallStage.Activating,key,
             current?.Version??"",prior.Version,prior.Publisher,current?.FullName,current?.TreeHash,index.Location,index.Revision);

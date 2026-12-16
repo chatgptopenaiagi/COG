@@ -103,6 +103,7 @@ public sealed record ToolStatus(ToolId Id,Health Status,string Version="",string
     string Detail="",string Architecture="",DateTimeOffset? Verified=null,string Source="",string[]? Capabilities=null)
 {
     public bool Working => Status is Health.Verified or Health.UpdateAvailable;
+    public ToolId? MissingRuntime {get;init;}
     public string Name => Id.Label();
     public string OwnershipText => Owner.Label();
 }

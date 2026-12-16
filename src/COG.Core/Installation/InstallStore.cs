@@ -10,6 +10,23 @@ public sealed record InstallReceipt(Guid Key,ToolId Id,string Version,string Dir
 {
     public string FullName => InstallFiles.Child(Directory,Entry);
     public Dictionary<string,string> Companions {get;init;}=[];
+    public string[] NodeRanges {get;init;}=[];
+    public string? CodexRange {get;init;}
+    // Installation dependencies such as npm are not necessarily needed to run a package.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ToolId? Runtime=>Id switch
+    {
+        ToolId.Acp or ToolId.Npm=>ToolId.Node,
+        ToolId.Codex when Package==ReleaseCatalog.Cli=>ToolId.Node,
+        ToolId.Gradle or ToolId.Kotlin=>ToolId.Java,
+        ToolId.Flutter=>ToolId.Git,_=>null
+    };
+    public bool Accepts(string version)=>Runtime switch
+    {
+        ToolId.Node=>NodeRanges.All(r=>Tools.Satisfies(version,r)),
+        ToolId.Java when Id==ToolId.Gradle=>InstallPlanner.JavaSupported(Version,version),
+        _=>true
+    };
     public override string ToString()=>$"{Id.Label()} {Version}  ·  {VerifiedAt.ToLocalTime():g}";
 }
 public sealed class InstallIndex

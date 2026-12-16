@@ -15,16 +15,19 @@ public sealed partial class VerificationLab
                 await Activate(node);
                 var index=new InstallStore().Load();
                 string? chosen=index.AcpCodex;
+                string? reviewed=null;
                 if(chosen==null && index.Selected(ToolId.Acp)?.ExternalCodex is {} external)chosen=external;
                 if(chosen!=null)
                 {
                     var verified=state.Instruments.FirstOrDefault(r=>r.Id=="codex" && r.ActiveAllowed && Discovery.Paths.Equals(r.Path,chosen));
                     if(verified==null)throw new Unavailable("Check the selected external Codex executable before starting ACP.");
                     await DevelopmentIdentity.Recheck(verified,cancel);
+                    reviewed=verified.Fingerprint;
                     Remember(verified);
                 }
                 var watch=Stopwatch.StartNew();
-                var result=await AcpProtocol.Test(new(tool.Path,node.Path,chosen),cancel);
+                var result=await AcpProtocol.Test(new(tool.Path,node.Path,chosen),cancel,index:index,approvedCliDigest:reviewed,
+                    requiredCodexRange:index.AcpCodex==null?index.Selected(ToolId.Acp)?.CodexRange:null);
                 version=result.Version;
                 commands.Add(new("ACP initialize",tool.Id,"Negotiated protocol "+result.Protocol,"",0,watch.ElapsedMilliseconds,
                     "Successful protocol handshake",true,"ACP initialize"));

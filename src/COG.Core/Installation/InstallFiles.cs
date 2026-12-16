@@ -149,6 +149,7 @@ public static class InstallFiles
         if(format==PackageFormat.Zip)
         {
             using var zip=new ZipArchive(stream,ZipArchiveMode.Read);
+            if(!validateOnly)PackageTransport.CheckSpace(folder,InstallBudget.ExpandedZip(zip,cancel)+16*1024*1024);
             foreach(var member in zip.Entries)
             {
                 int type=(member.ExternalAttributes>>16)&0xf000;

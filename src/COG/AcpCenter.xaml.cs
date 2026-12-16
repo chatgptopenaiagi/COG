@@ -10,6 +10,7 @@ public partial class AcpCenter : UserControl
     readonly InstallStore store=new();
     MainWindow Host=>(MainWindow)Window.GetWindow(this);
     AcpEndpoint? endpoint,verified;
+    string? verifiedIdentity;
     string? custom;
     string? original;
     CancellationTokenSource? active;
@@ -105,19 +106,49 @@ public partial class AcpCenter : UserControl
         Explain();
         if(endpoint is not {} request)return;
         if(Dependency.SelectedIndex>0 && string.IsNullOrEmpty(request.Codex)){Result.Text="Select a working Codex CLI first.";return;}
-        if(Dependency.SelectedIndex==2 && !Host.Ask("Test this Codex program with the selected adapter?\n\n"+request.Codex))return;
+        int selection=Dependency.SelectedIndex;
+        if(selection==2 && !Host.Ask("Check this Codex program and remember it for ACP only if initialization succeeds?\n\n"+request.Codex))return;
         int protocol=Protocol.SelectedIndex+1;
         await Work(async token=>
         {
             verified=null;
             Result.Text="Starting a private adapter and Codex App Server for initialization…";
-            var result=await Task.Run(()=>AcpProtocol.Test(request,token,protocol),token);
-            if(request!=endpoint)return;
-            verified=request;
-            Result.Text=result.Summary;
-            var value=Dependency.SelectedIndex==0?null:request.Codex;
-            await Task.Run(()=>{if(store.Load().AcpCodex!=value)store.Change(s=>s.AcpCodex=value);},token);
+            var data=await Task.Run(async ()=>
+            {
+                var index=store.Load();
+                var identity=EndpointIdentity(request,index);
+                var reviewed=selection==2?LauncherIdentity.Digest(request.Codex!):null;
+                var range=index.Selected(ToolId.Acp)?.CodexRange;
+                var result=await AcpProtocol.Test(request,token,protocol,index,reviewed,selection==0?range:null);
+                string warning=selection!=0 && range!=null && !Tools.Satisfies(result.CodexVersion,range)
+                    ?"\nThis override is outside the adapter's declared range ("+range+"). Only initialization was tested.":"";
+                return (identity,reviewed,summary:result.Summary+warning);
+            },token);
+            if(request!=endpoint || selection!=Dependency.SelectedIndex)return;
+            var value=selection==0?null:request.Codex;
+            await Task.Run(()=>
+            {
+                var index=store.Load();
+                if(EndpointIdentity(request,index)!=data.identity)throw new InvalidOperationException("The selected programs changed. Test again.");
+                if(index.AcpCodex!=value || value!=null && !LauncherIdentity.CanProbe(ToolId.Codex,value,index))
+                    store.Change(s=>
+                    {
+                        if(value!=null && !LauncherIdentity.CanProbe(ToolId.Codex,value,s))
+                            LauncherIdentity.ReviewFile(s,ToolId.Codex,value,data.reviewed??"",false);
+                        s.AcpCodex=value;
+                    });
+            },token);
+            if(request!=endpoint || selection!=Dependency.SelectedIndex)return;
+            verified=request;verifiedIdentity=data.identity;
+            Result.Text=data.summary;
         });
+    }
+    static string EndpointIdentity(AcpEndpoint selected,InstallIndex index)
+    {
+        if(!LauncherIdentity.CanProbe(ToolId.Acp,selected.Launcher,index) ||
+            selected.Node!=null && !LauncherIdentity.CanProbe(ToolId.Node,selected.Node,index))
+            throw new InvalidOperationException("The adapter or Node.js changed. Verify the installation and test again.");
+        return string.Join("/",new[]{selected.Launcher,selected.Node,selected.Codex}.OfType<string>().Select(LauncherIdentity.Digest));
     }
     void ShowClient()
     {
@@ -140,7 +171,12 @@ public partial class AcpCenter : UserControl
             var preview=await Task.Run(()=>AcpClients.Preview(item,selected),token);
             if(preview.Inserted==""){Result.Text=preview.Description;return;}
             if(!Host.Ask(preview.Description+"\nApply this configuration?"))return;
-            await Task.Run(()=>AcpClients.Apply(preview),token);
+            await Task.Run(()=>
+            {
+                if(verifiedIdentity!=EndpointIdentity(selected,store.Load()))
+                    throw new InvalidOperationException("The tested programs changed. Test the connection again before configuring the editor.");
+                AcpClients.Apply(preview);
+            },token);
             await Discover(token);Result.Text="Configuration written. Open the IDE to verify its client connection.";
         });
     }

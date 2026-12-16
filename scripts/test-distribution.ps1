@@ -3,7 +3,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9-]{0,40}$')][string]$RunName,
-    [ValidateSet('Setup','Portable','Single','Regression','All')][string]$Suite='All',
+    [ValidateSet('Setup','Upgrade','Portable','Single','Regression','All')][string]$Suite='All',
+    [string]$LegacyInstaller,
     [string]$PackageCache,
     [string[]]$Codex,
     [switch]$TestMxc,
@@ -14,7 +15,9 @@ param(
 $ErrorActionPreference='Stop'
 if(!$IsWindows -or ![Environment]::Is64BitProcess){throw 'Use PowerShell 7 on Windows x64.'}
 $root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
-$folder=(Resolve-Path -LiteralPath (Join-Path $root "artifacts\$RunName")).Path
+. (Join-Path $PSScriptRoot 'Candidate.ps1')
+$candidate=Read-CogCandidate $root $RunName
+$folder=$candidate.Folder
 $release=Join-Path $folder 'release'
 $evidence=Join-Path $folder 'evidence'
 $info=Get-Content -LiteralPath (Join-Path $evidence 'build.json') -Raw | ConvertFrom-Json
@@ -66,7 +69,7 @@ function Invoke-CogWindowTest([string]$Path,[string]$Kind){
     Assert-CogDistribution "$Kind Windows GUI, independent console launch and clean exit" (
         $result.checks.Count -gt 20 -and @($result.checks|Where-Object {!$_.passed}).Count -eq 0)
 }
-function Invoke-CogSetupTest {
+function Invoke-CogSetupTest([switch]$Upgrade) {
     $id=[guid]::NewGuid().ToString('N')
     $base=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'COG-Validation'
     $destination=Join-Path $base $id
@@ -84,7 +87,14 @@ function Invoke-CogSetupTest {
     }
     $arguments=@('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOCLOSEAPPLICATIONS','/NORESTARTAPPLICATIONS',
         ('/COGVALIDATION='+$id),('/DIR="'+$destination+'"'),('/LOG="'+(Join-Path $temp 'setup.log')+'"'))
-    $process=Start-Process -FilePath $setup -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+    $first=$setup
+    if($Upgrade){
+        if(!$LegacyInstaller){throw 'Supply the published v2.0.0 validation installer.'}
+        $first=(Resolve-Path -LiteralPath $LegacyInstaller).Path
+        Assert-CogDistribution 'Published COG 2.0.0 installer SHA-256' (
+            (Get-CogDigest $first) -eq '4cf83fd362cfecb942eb6f5bced4ca3e23875840b3969be13e6012428e65e946')
+    }
+    $process=Start-Process -FilePath $first -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
     Assert-CogDistribution 'Installer returned success without restarting or closing applications' ($process.ExitCode -eq 0)
     $uninstaller=Join-Path $destination 'unins000.exe'
     $application=Join-Path $destination 'COG.exe'
@@ -101,6 +111,31 @@ function Invoke-CogSetupTest {
     $recorded=Get-CogDigest $uninstaller
     $primaryFailure=$null
     try{
+        if($Upgrade){
+            Assert-CogDistribution 'Legacy validation installation registered separately' (
+                $uninstall.DisplayVersion -eq '2.0.0' -and (Get-Item -LiteralPath $application).VersionInfo.FileMajorPart -eq 2)
+            $legacyModule=Join-Path $destination 'mscordaccore_amd64_amd64_10.0.1526.53008.dll'
+            Assert-CogDistribution 'Previous runtime-specific debugging module matches the signed Microsoft binary' (
+                (Get-CogDigest $legacyModule) -eq '3eb536b8bd054c0b4a19332d25ffc90787f307b0367bae4dc222417d8107d247' -and
+                (Get-AuthenticodeSignature -LiteralPath $legacyModule).Status -eq 'Valid')
+            $child=Join-Path $PSHOME 'pwsh.exe'
+            $fixture=Join-Path $PSScriptRoot 'check-upgrade-profile.ps1'
+            & $child -NoLogo -NoProfile -NonInteractive -File $fixture -ValidationId $id -TemporaryDirectory $temp -Major 2
+            Assert-CogDistribution 'Legacy assembly created a synthetic vault and settings profile' ($LASTEXITCODE -eq 0)
+            $arguments[-1]='/LOG="'+(Join-Path $temp 'upgrade.log')+'"'
+            $process=Start-Process -FilePath $setup -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+            $uninstall=Get-ItemProperty -LiteralPath $uninstallKey
+            Assert-CogDistribution 'In-place upgrade kept validation identity and folder' (
+                $process.ExitCode -eq 0 -and $uninstall.DisplayVersion -eq '3.0.0' -and
+                [IO.Path]::GetFullPath($uninstall.InstallLocation).TrimEnd('\') -eq $destination -and
+                $uninstall.UninstallString.Trim('"') -eq $uninstaller)
+            $recorded=Get-CogDigest $uninstaller
+            Assert-CogDistribution 'Successful upgrade retired only the identified obsolete debugging module' (!(Test-Path -LiteralPath $legacyModule))
+            Confirm-CogPayload $destination 'Setup'
+            & $child -NoLogo -NoProfile -NonInteractive -File $fixture -ValidationId $id -TemporaryDirectory $temp -Major 3
+            Assert-CogDistribution 'Installed COG 3 reads legacy settings, preserves DPAPI and restores selected fields' ($LASTEXITCODE -eq 0)
+            return
+        }
         Assert-CogDistribution 'Separate per-user uninstall registration' ($uninstall.DisplayVersion -eq '3.0.0')
         Confirm-CogPayload $destination 'Setup'
         $shortcuts=New-Object -ComObject WScript.Shell
@@ -174,6 +209,7 @@ try{
     Assert-CogDistribution 'Portable hash matches build record' ((Get-CogDigest $zip) -eq $info.portableSha256)
     Assert-CogDistribution 'Single-file hash matches build record' ((Get-CogDigest $single) -eq $info.singleSha256)
     if($Suite -in 'Setup','All'){Invoke-CogSetupTest}
+    if($Suite -eq 'Upgrade' -or ($Suite -eq 'All' -and $LegacyInstaller)){Invoke-CogSetupTest -Upgrade}
     if($Suite -in 'Portable','All'){
         $portable=Join-Path $temp 'Portable ! & (Zürich) 空'
         [IO.Compression.ZipFile]::ExtractToDirectory($zip,$portable)
@@ -190,12 +226,17 @@ try{
         Invoke-CogWindowTest $copy 'Single'
     }
     if($Suite -in 'Regression','All'){Invoke-CogRegressionTest}
+    Assert-CogDistribution 'Build still matches the inputs and package manifest' ((Read-CogCandidate $root $RunName).Id -ceq $candidate.Id)
     $passed=$true
 }
 finally{
     Pop-Location
+    $results=@(Get-CogFileList $output @(Get-ChildItem -LiteralPath $output -Filter '*.json' -File))
     [pscustomobject]@{
-        utc=[datetime]::UtcNow.ToString('o');suite=$Suite;passed=$passed;checks=$checks
+        utc=[datetime]::UtcNow.ToString('o');suite=$Suite;passed=$passed;checks=$checks;candidate=$candidate.Id
+        results=$results
+        upgrade=($Suite -eq 'Upgrade' -or ($Suite -eq 'All' -and [bool]$LegacyInstaller))
+        sandboxWrite=[bool]$TestMxc;updates=[bool]$CheckUpdates;notices=[bool]$CheckNotices
         setup=$info.setupSha256;portable=$info.portableSha256;single=$info.singleSha256
     } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $output 'distribution.json') -Encoding utf8NoBOM
     Write-Output "Distribution verification record $Suite-$run"

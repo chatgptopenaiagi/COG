@@ -307,10 +307,11 @@ public static class Discovery
             using var pin=firstRun?File.OpenRead(item.Path):null;
             async Task<CommandResult> Read(string option,int seconds)
             {
-                var info=Processes.Codex(probe,false,option);
+                var info=Processes.Invocation(probe,false,HostMode.Automatic,out var nodeBin,option);
                 if(firstRun)
                 {
                     ToolActivation.Minimal(info);
+                    if(nodeBin!=null)Processes.PinNode(info,nodeBin);
                     ProbeEnvironment.Isolate(info,probe.CodexHome);
                 }
                 var result=await Processes.Run(info,firstRun?25:seconds,token);
@@ -329,7 +330,6 @@ public static class Discovery
             string? number=CapabilityEngine.VersionOf(version);
             if(number==null) return (Result(false,"",version.TimedOut ? "Version timed out" : "Not a working Codex CLI"),"");
             var help=await Read("--help",6);
-            token.ThrowIfCancellationRequested();
             token.ThrowIfCancellationRequested();
             if (help.ExitCode!=0 || !CapabilityEngine.Usage(help.Output))
                 return (Result(false,number,help.TimedOut?"Help timed out":"Unrecognized command help"),"");

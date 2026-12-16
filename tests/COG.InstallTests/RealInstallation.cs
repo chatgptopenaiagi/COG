@@ -44,7 +44,7 @@ internal static partial class Program
             string path=version=="0.177.4"?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"npm","codex.cmd"):
                 index.Executable(ToolId.Codex)!;
             var test=await AcpProtocol.Test(endpoint with {Codex=path},cancel);
-            Check(test.Protocol==1 && test.Capabilities.Contains("session/list"),"ACP initialize and negotiation with explicit "+version);
+            Check(test.CodexVersion==version && test.Protocol==1 && test.Capabilities.Contains("session/list"),"ACP initialize and negotiation with explicit "+version);
         }
         var v2=await AcpProtocol.Test(endpoint,cancel,2);
         Check(v2.Protocol==2,"Bundled Codex ACP v2 negotiation");
@@ -132,6 +132,17 @@ internal static partial class Program
         Check(!Directory.Exists(Path.Combine(repairedAcp.Directory,"node_modules","@openai","codex-win32-x64")),"No duplicate native package");
         await engine.Restore(adapter.Key,cancel);
         Check(store.Load().Selected(ToolId.Acp)!.Key==adapter.Key,"Restored prior working adapter with its matching CLI");
+        store.Change(i=>i.Active.Remove(ToolId.Node));
+        var missingRuntime=await SetupInspection.Read(store,new Settings(),[ToolId.Acp,ToolId.Codex],false,cancel);
+        Check(missingRuntime.Tools[ToolId.Acp].MissingRuntime==ToolId.Node && missingRuntime.Tools[ToolId.Codex].Working,
+            "Missing Node degrades only the dependent adapter, leaving native Codex ready");
+        var dependencyPlan=await planner.Plan(new([ToolId.Acp],PlanAction.Repair),store.Load(),missingRuntime.Tools,cancel);
+        Check(dependencyPlan.Allowed && dependencyPlan.Changes is [{Id:ToolId.Node}],
+            "Repair targets only the missing runtime even though npm is also unavailable");
+        await engine.Restore(node.Key,cancel);
+        var restoredAdapter=await SetupInspection.Read(store,new Settings(),[ToolId.Acp],true,cancel);
+        Check(restoredAdapter.Tools[ToolId.Acp].Working && store.Load().Selected(ToolId.Acp)?.Key==adapter.Key,
+            "Reactivating the saved runtime restores ACP without touching its package");
         var custom=await planner.Plan(new([ToolId.Npm,ToolId.Ninja],Versions:new Dictionary<ToolId,string>{{ToolId.Npm,"12.2.3"}}),
             store.Load(),verifier.Tools,cancel);
         var extra=await engine.Execute(custom,progress,cancel);

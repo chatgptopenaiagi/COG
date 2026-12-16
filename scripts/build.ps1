@@ -6,6 +6,7 @@ param(
     [string]$ToolLauncher
 )
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot 'Candidate.ps1')
 $root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $compiler=(Resolve-Path -LiteralPath $Iscc).Path
 if($ToolLauncher){$ToolLauncher=(Resolve-Path -LiteralPath $ToolLauncher).Path}
@@ -24,6 +25,7 @@ function Invoke-CogDotNet([string[]]$Arguments){
 }
 Push-Location $root
 try{
+    $inputs=Get-CogInputs $root
     Invoke-CogDotNet @('restore','src/COG.Core','--locked-mode')
     $tools='COG.Tests','COG.UiTests','COG.LiveTests','COG.InstallTests'
     foreach($name in $tools){
@@ -83,26 +85,29 @@ try{
         [pscustomobject]@{name=$rel;length=$_.Length;sha256=(Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant()}
     })
     $files | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $evidence 'payload.json') -Encoding utf8NoBOM
-    $source=@(Get-ChildItem -LiteralPath 'src','installer','tests','scripts' -Recurse -File -Force |
-        Where-Object {$_.FullName -notmatch '\\(bin|obj)\\'} ) + @(Get-Item 'Directory.Build.props','global.json')
-    $source | ForEach-Object {
-        [pscustomobject]@{name=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/');sha256=(Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant()}
-    } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'inputs.json') -Encoding utf8NoBOM
     $zip=Join-Path $release 'COG-Portable-3.0.0-win-x64.zip'
     [IO.Compression.ZipFile]::CreateFromDirectory($payload,$zip,[IO.Compression.CompressionLevel]::Optimal,$false)
     & $compiler /Q ('/O'+$release) ('/DPayload='+$payload) 'installer\COG.iss'
     if($LASTEXITCODE -ne 0){throw 'Inno Setup compilation failed.'}
     $setup=Join-Path $release 'COG-Setup-3.0.0-win-x64.exe'
     Copy-Item -LiteralPath $setup -Destination (Join-Path $folder 'COG-Setup.exe')
+    Confirm-CogFileList $inputs (Get-CogInputs $root) 'build input'
+    $inputs | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'inputs.json') -Encoding utf8NoBOM
+    $runners=Join-Path $folder 'harness'
+    Get-CogFileList $runners (Get-ChildItem -LiteralPath $runners -Recurse -File -Force) |
+        ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'harness.json') -Encoding utf8NoBOM
     [pscustomobject]@{version='3.0.0';utc=[datetime]::UtcNow.ToString('o');rid='win-x64';payloadCount=$files.Count
         frameworks=$runtime.runtimeOptions.includedFrameworks;setupSha256=(Get-FileHash -LiteralPath $setup).Hash.ToLowerInvariant()
         portableSha256=(Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()
         singleSha256=(Get-FileHash -LiteralPath $single).Hash.ToLowerInvariant()
         noticesSha256=(Get-FileHash -LiteralPath $noticesFile).Hash.ToLowerInvariant()
         compilerSha256=(Get-FileHash -LiteralPath $compiler).Hash.ToLowerInvariant()
+        inputsSha256=Get-CogFileDigest (Join-Path $evidence 'inputs.json')
+        harnessSha256=Get-CogFileDigest (Join-Path $evidence 'harness.json')
         manifestSha256=(Get-FileHash -LiteralPath (Join-Path $evidence 'payload.json')).Hash.ToLowerInvariant()
     } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $evidence 'build.json') -Encoding utf8NoBOM
-    Write-Output "Staged $($files.Count) files. Run test-distribution.ps1 before release."
+    $null=Read-CogCandidate $root $RunName
+    Write-Output "Staged $($files.Count) files. Run test-distribution.ps1 and test-packages.ps1 before release."
 }
 finally{Pop-Location}
 

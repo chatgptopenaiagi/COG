@@ -243,8 +243,12 @@ public partial class InstallationCenter : UserControl
         }
         text.Append("Private versions go to "+result.RuntimeRoot+". COG will use the verified version. No global PATH edit. External installers control their own changes.");
         PlanText.Text=text.ToString();
-        PlanTotals.Text=(result.SizeKnown?"Download   ":"Known download   ")+EngineeringTable.Bytes(result.KnownBytes)+
-            "   •   Estimated workspace   "+EngineeringTable.Bytes(result.DiskEstimate)+(result.SizeKnown?"":"\nSome package sizes are unavailable. External dependencies may require more space.");
+        Say("Checking saved packages and storage requirements…");
+        var budget=await Task.Run(()=>InstallBudget.Measure(result,store.Cache,token),token);
+        PlanTotals.Text=(budget.SizesKnown?"Download   ":"Known download   ")+EngineeringTable.Bytes(budget.DownloadBytes)+
+            "   •   Estimated workspace   "+EngineeringTable.Bytes(budget.AdditionalBytes)+
+            (budget.SavedBytes>0?"\nAlready downloaded and verified   "+EngineeringTable.Bytes(budget.SavedBytes):"")+
+            (budget.SizesKnown?"":"\nSome package sizes are unavailable. External dependencies may require more space.");
         plan=result;PlanPanel.Visibility=Visibility.Visible;
         Say(result.Allowed?"Review the plan, then approve once to start.":"A dependency needs attention. Adjust your selection and retry.",!result.Allowed);
         PlanPanel.BringIntoView();

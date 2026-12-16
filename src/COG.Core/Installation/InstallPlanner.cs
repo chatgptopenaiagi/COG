@@ -66,9 +66,18 @@ public sealed class InstallPlanner(IReleaseSource catalog)
                 index.Selected(id)?.Package==ReleaseCatalog.Cli=>SourceKind.Npm,
             _=>SourceKind.Native
         };
+        InstallReceipt? Retain(ToolId id)
+        {
+            if(request.Action is not (PlanAction.Install or PlanAction.Repair) ||
+                Status(id).MissingRuntime is not {} runtime || index.Selected(id) is not {} receipt ||
+                receipt.Runtime!=runtime || !MeetsTarget(id,receipt.Version))return null;
+            var version=Requested(id);
+            return version=="" || version==receipt.Version?receipt:null;
+        }
         ToolId[] Children(ToolId id)
         {
             if(Satisfied(id))return [];
+            if(Retain(id)?.Runtime is {} runtime)return [runtime];
             if(id==ToolId.Dart && roots.Contains(ToolId.Flutter))return [ToolId.Flutter];
             return Dependencies(id,Channel(id));
         }
@@ -76,7 +85,8 @@ public sealed class InstallPlanner(IReleaseSource catalog)
         {
             if(resolved.TryGetValue(id,out var item))return item;
             string version=Requested(id);
-            if(request.Action==PlanAction.Repair && version=="" && index.Selected(id) is {} prior && MeetsTarget(id,prior.Version))
+            if(request.Action==PlanAction.Repair && version=="" && index.Selected(id) is {} prior && MeetsTarget(id,prior.Version) &&
+                roots.Select(Retain).OfType<InstallReceipt>().Where(r=>r.Runtime==id).All(r=>r.Accepts(prior.Version)))
                 version=prior.Version;
             if(version=="" && Channel(id)==SourceKind.Native)
             {
@@ -102,8 +112,10 @@ public sealed class InstallPlanner(IReleaseSource catalog)
         var order=Order(roots,Children).OrderBy(id=>id==ToolId.Cog).ToArray();
         foreach(var id in order.Where(i=>i==ToolId.Acp || i==ToolId.Codex && Channel(i)==SourceKind.Npm ||
             i==ToolId.Npm && roots.Contains(i) && request.Action==PlanAction.Update))
-            if(!Satisfied(id))await Resolve(id);
-        bool Compatible(string version)=>resolved.Values.SelectMany(r=>r.NodeRanges??[]).All(r=>Tools.Satisfies(version,r));
+            if(!Satisfied(id) && Retain(id)==null)await Resolve(id);
+        var retained=order.Select(Retain).OfType<InstallReceipt>().ToArray();
+        bool Compatible(string version)=>resolved.Values.SelectMany(r=>r.NodeRanges??[]).All(r=>Tools.Satisfies(version,r)) &&
+            retained.Where(r=>r.Runtime==ToolId.Node).All(r=>r.Accepts(version));
         foreach(var id in order)
         {
             cancel.ThrowIfCancellationRequested();
@@ -116,7 +128,17 @@ public sealed class InstallPlanner(IReleaseSource catalog)
             if(edges.Any(dep=>list.Any(e=>e.Id==dep && e.Blocked))){Keep("Required dependency unavailable.",true);continue;}
             if(present.Status==Health.Untested && present.Path!="")
             {
-                Keep("An existing installation needs review. Select it in Manage locations before changing this component.",true);continue;
+                Keep(id==ToolId.Acp && index.AcpCodex!=null?present.Detail:
+                    "An existing installation needs review. Select it in Manage locations before changing this component.",true);continue;
+            }
+            if(Retain(id) is {Runtime:{} runtime} receipt)
+            {
+                var parent=Status(runtime);
+                if(!parent.Working || !receipt.Accepts(parent.Version))
+                {Keep("Choose a compatible "+runtime.Label()+" version before retrying.",true);continue;}
+                Keep("Keep this private package. Recheck it with the repaired "+runtime.Label()+" runtime.");
+                predicted[id]=present with {Status=Health.Verified,MissingRuntime=null};
+                continue;
             }
             if(Satisfied(id) && !nodeConflict)
             {

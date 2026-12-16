@@ -95,16 +95,14 @@ public static class AcpClients
         if(target.ValueKind!=JsonValueKind.Object)throw new InvalidDataException("Unrecognized agent configuration.");
         var entries=target.EnumerateObject().Where(e=>e.Name==Key).ToArray();
         if(entries.Length>1)throw new InvalidDataException("Ambiguous agent name. No changes were made.");
-        int pos;
-        if(parent)pos=source.IndexOf('{');
-        else
-        {
-            var bytes=Encoding.UTF8.GetBytes(source);
-            var reader=new Utf8JsonReader(bytes,new JsonReaderOptions {CommentHandling=JsonCommentHandling.Skip,AllowTrailingCommas=true});
+        // A JSONC file may begin with comments containing a brace. Always
+        // insert at the object token, never the first matching character.
+        var bytes=Encoding.UTF8.GetBytes(source);
+        var reader=new Utf8JsonReader(bytes,new JsonReaderOptions {CommentHandling=JsonCommentHandling.Skip,AllowTrailingCommas=true});
+        if(!parent)
             while(reader.Read() && !(reader.CurrentDepth==1 && reader.TokenType==JsonTokenType.PropertyName && reader.ValueTextEquals("agent_servers"))){}
-            if(!reader.Read() || reader.TokenType!=JsonTokenType.StartObject)throw new InvalidDataException("Unsupported settings syntax.");
-            pos=Encoding.UTF8.GetCharCount(bytes,0,(int)reader.TokenStartIndex);
-        }
+        if(!reader.Read() || reader.TokenType!=JsonTokenType.StartObject)throw new InvalidDataException("Unsupported settings syntax.");
+        int pos=Encoding.UTF8.GetCharCount(bytes,0,(int)reader.TokenStartIndex);
         return (pos+1,!target.EnumerateObject().Any(),parent,entries.Length==0?null:entries[0].Value.Clone());
     }
     public static ClientEdit Preview(ClientInstallation client,AcpEndpoint endpoint)
@@ -126,7 +124,8 @@ public static class AcpClients
         string property=JsonSerializer.Serialize(Key)+": "+entry.ToJsonString();
         string inserted=(location.Parent?"\"agent_servers\": {"+property+"}":property)+(location.Empty?"":",");
         string result=source.Insert(location.Start,inserted);
-        _=Inspect(result);
+        if(Inspect(result).Entry is not {} saved || !JsonNode.DeepEquals(entry,JsonNode.Parse(saved.GetRawText(),documentOptions:Options)))
+            throw new InvalidDataException("Could not verify the proposed editor entry.");
         return new(client,original.Digest,property,inserted,!original.Exists,
             $"Add {Key} to {client.Name}.\n{client.Config}\n{entry.ToJsonString(new JsonSerializerOptions{WriteIndented=true})}\nOther agents will be preserved.");
     }
@@ -140,7 +139,7 @@ public static class AcpClients
         var position=Inspect(source);
         if(prior.Digest!=preview.BeforeHash || position.Entry!=null)throw new InvalidOperationException("Client settings changed. Preview again.");
         string next=source.Insert(position.Start,preview.Inserted);
-        _=Inspect(next);
+        if(Inspect(next).Entry==null)throw new InvalidDataException("Could not verify the new editor entry.");
         // Keep only the generated property. Never back up IDE credentials or other server definitions.
         LocalData.AtomicWrite(Backup(preview.Client.Kind),Dpapi.Protect(JsonSerializer.SerializeToUtf8Bytes(
             preview with {Client=preview.Client with {State="",Support=""},Description=""})));
@@ -176,6 +175,7 @@ public sealed record GuardedText(string FileName,string Text,bool Exists,bool Bo
     public static GuardedText Read(string path)
     {
         if(!Path.IsPathFullyQualified(path))throw new InvalidOperationException("An absolute settings path is required.");
+        for(var dir=new FileInfo(path).Directory;dir!=null;dir=dir.Parent)InstallFiles.NoLink(dir.FullName);
         InstallFiles.NoLink(path);
         if(!File.Exists(path))return new(path,"",false,false,"absent");
         using var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete);
@@ -187,6 +187,7 @@ public sealed record GuardedText(string FileName,string Text,bool Exists,bool Bo
     public void Commit(string? text)
     {
         var dir=Path.GetDirectoryName(FileName)!;
+        if(Read(FileName).Digest!=Digest)throw new InvalidOperationException("The file changed during preview. No changes were applied.");
         if(!Directory.Exists(dir))Directory.CreateDirectory(dir);
         InstallFiles.NoLink(dir);
         if(Read(FileName).Digest!=Digest)throw new InvalidOperationException("The file changed during preview. No changes were applied.");

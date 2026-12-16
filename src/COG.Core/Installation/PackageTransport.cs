@@ -119,10 +119,15 @@ public sealed class PackageTransport
         long available=free?.Invoke(folder)??new DriveInfo(Path.GetPathRoot(folder)!).AvailableFreeSpace;
         if(bytes<0 || available<bytes) throw new IOException("Insufficient disk space. Choose a different installation location or free space and retry.");
     }
+    internal static string CachePath(string cache,Payload item)
+    {
+        Digest(item.Digest);
+        return Path.Combine(cache,item.Hash+(item.NpmLocation!=null?".tgz":".package"));
+    }
     public async Task<string> Download(ToolId id,Payload item,string cache,IProgress<InstallProgress>? progress,CancellationToken cancel)
     {
-        Check(item.Url); Digest(item.Digest);
-        var file=Path.Combine(cache,item.Hash+(item.NpmLocation!=null?".tgz":".package"));
+        Check(item.Url);
+        var file=CachePath(cache,item);
         var partial=file+".part";
         InstallFiles.DirectorySafe(cache);
         InstallFiles.NoLink(file); InstallFiles.NoLink(partial);

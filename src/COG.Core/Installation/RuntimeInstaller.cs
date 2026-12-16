@@ -221,12 +221,13 @@ public static class RuntimeInstaller
     }
 
     public static async Task<string[]> Verify(ToolId id,string path,string version,InstallIndex index,
-        string? codexPath,CancellationToken cancel,Action<string>? retrying=null)
+        string? codexPath,CancellationToken cancel,Action<string>? retrying=null,string? requiredCodexRange=null)
     {
         using var probe=new ProbeEnvironment();
         if(id==ToolId.Codex)
         {
             var settings=new Settings{CodexHome=probe.Home,WorkingDirectory=probe.Home,CodexPath=path};
+            if(Path.GetExtension(path).ToLowerInvariant() is ".js" or ".cjs" or ".mjs")settings.LauncherNode=Node(index);
             var candidate=Discovery.Classify(path,"COG managed")??throw new InvalidDataException("Unrecognized CLI launcher.");
             var result=await Discovery.Verify(candidate,settings,cancel,firstRun:true,retrying:retrying);
             if(!result.Install.Eligible)throw new InvalidDataException("Codex validation failed. "+result.Install.Detail+". Check Windows application control and retry.");
@@ -236,7 +237,7 @@ public static class RuntimeInstaller
         }
         if(id==ToolId.Acp)
         {
-            var result=await AcpProtocol.Test(new(path,Node(index),codexPath),cancel);
+            var result=await AcpProtocol.Test(new(path,Node(index),codexPath),cancel,index:index,requiredCodexRange:requiredCodexRange);
             if(result.Version!=version)throw new InvalidDataException("Unexpected ACP version during initialization.");
             return ["ACP "+result.Protocol,..result.Capabilities];
         }

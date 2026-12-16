@@ -9,10 +9,10 @@ using Microsoft.Win32;
 
 internal static partial class Program
 {
-    static async Task MustFail<T>(Func<Task> action,string message) where T:Exception
+    static async Task MustFail<T>(Func<Task> action,string message,string? expected=null) where T:Exception
     {
         try{await action();}
-        catch(T){Check(true,message);return;}
+        catch(T error) when(expected==null || error.Message.Contains(expected,StringComparison.Ordinal)){Check(true,message);return;}
         throw new InvalidOperationException(message+" should fail");
     }
     sealed class ScriptedHandler(Func<HttpRequestMessage,HttpResponseMessage> handler):HttpMessageHandler
@@ -87,6 +87,29 @@ internal static partial class Program
         inventory[ToolId.Acp]=new(ToolId.Acp,Health.Verified,"2.16.0");
         catalog.Requests.Clear();
         Check((await Plan()).Changes.Length==0 && catalog.Requests.Count==0,"Fully installed graph is idempotent and works offline");
+        var saved=new InstallIndex{Location=index.Location};
+        saved.Activate(new InstallReceipt(Guid.NewGuid(),ToolId.Acp,"2.16.0",profile,"adapter.js","fixture",ReleaseCatalog.Adapter,
+            "fixture","","",DateTimeOffset.UtcNow,"x64",[ToolId.Node,ToolId.Npm],[]){NodeRanges=[">=20"]});
+        var broken=new Dictionary<ToolId,ToolStatus>
+        {
+            [ToolId.Acp]=new(ToolId.Acp,Health.Incompatible,"2.16.0",Owner:Ownership.CogManaged){MissingRuntime=ToolId.Node},
+            [ToolId.Node]=new(ToolId.Node,Health.Verified,"18.20.0")
+        };
+        var restoreNode=new InstallRequest([ToolId.Acp],PlanAction.Repair);
+        var runtimePlan=await planner.Plan(restoreNode,saved,broken,cancel);
+        Check(runtimePlan.Allowed && runtimePlan.Changes is [{Id:ToolId.Node}] && catalog.Requests.SequenceEqual([ToolId.Node]),
+            "Unchanged ACP needs just a compatible runtime, without reinstalling ACP or npm");
+        saved.Pins[ToolId.Node]="18.20.0";
+        Check(!(await planner.Plan(restoreNode,saved,broken,cancel)).Allowed,"An incompatible Node pin blocks only the affected repair");
+        string overrideFile=Path.Combine(profile,"unreviewed","codex.cmd");
+        Directory.CreateDirectory(Path.GetDirectoryName(overrideFile)!);
+        File.WriteAllText(overrideFile,"@exit /b 1");
+        var priorDigest=LauncherIdentity.Digest(overrideFile);
+        var unreviewed=new AcpEndpoint(Path.Combine(profile,"missing-adapter.js"),null,overrideFile);
+        await MustFail<InvalidOperationException>(()=>AcpProtocol.Test(unreviewed,cancel,index:saved),"An unknown ACP override needs review","Review the selected Codex program");
+        File.WriteAllText(overrideFile,"@exit /b 2");
+        await MustFail<InvalidOperationException>(()=>AcpProtocol.Test(unreviewed,cancel,index:saved,approvedCliDigest:priorDigest),
+            "An edited ACP override cannot use approval for its old bytes","selected Codex program changed");
         var update=new InstallRequest([ToolId.Codex],PlanAction.Update);
         Check((await planner.Plan(update,index,inventory,cancel)).Changes is [{Release.Version:"0.178.0"}],"Older CLI receives an explicit update plan");
         index.Ignored[ToolId.Codex]="0.178.0";
@@ -222,6 +245,23 @@ internal static partial class Program
             "ZIP links rejected");
         await MustFail<InvalidDataException>(()=>InstallFiles.Extract(file,Path.Combine(profile,"limits"),PackageFormat.Zip,cancel,2),
             "Extraction expansion limits enforced");
+        var cache=Directory.CreateDirectory(Path.Combine(profile,"budget")).FullName;
+        var payload=Sample with {Bytes=new FileInfo(file).Length,Digest="sha256:"+await InstallFiles.Hash(file,cancel)};
+        var plan=new InstallPlan(new([ToolId.Node]),0,
+            [new(ToolId.Node,Requirement.Required,new(ToolId.Node,Health.Missing),
+                new(ToolId.Node,"1.0.0","fixture","fixture",PackageFormat.Zip,[payload],""),[],"")],profile);
+        var first=await InstallBudget.Measure(plan,cache,cancel);
+        Check(first.SizesKnown && first.DownloadBytes==payload.Bytes && first.SavedBytes==0 && first.MinimumBytes<first.WorkingBytes,
+            "ZIP estimates distinguish an unknown expansion ratio from a hard disk limit");
+        string copy=Path.Combine(cache,payload.Hash+".package");
+        File.Copy(file,copy);
+        var cached=await InstallBudget.Measure(plan,cache,cancel);
+        Check(cached.DownloadBytes==0 && cached.SavedBytes==payload.Bytes && cached.MinimumBytes==cached.WorkingBytes &&
+            cached.WorkingBytes==16*1024*1024+8192+Bytes.Length,
+            "A verified cached ZIP supplies a measured extraction budget and needs no download");
+        File.WriteAllBytes(copy,new byte[new FileInfo(copy).Length]);
+        var broken=await InstallBudget.Measure(plan,cache,cancel);
+        Check(first==broken,"A corrupted cache entry is included in the replacement download budget");
     }
 
     static async Task HistoryAndRestore(InstallStore store,CancellationToken cancel)
@@ -244,6 +284,8 @@ internal static partial class Program
         var pending=new PendingInstall(Guid.NewGuid(),DateTimeOffset.UtcNow,PlanAction.Install,ToolId.Codex,InstallStage.Staging,
             key,"","0.178.0","OpenAI releases",null,null,pinned.Location,store.Load().Revision);
         File.WriteAllBytes(Path.Combine(store.State,"transaction.dpapi"),Dpapi.Protect(JsonSerializer.SerializeToUtf8Bytes(pending)));
+        await MustFail<InvalidOperationException>(()=>new DownloadCache(store).Preview(cancel),
+            "An interrupted transaction reserves cached downloads for recovery");
         engine.Recover();
         Check(store.Pending()==null && !Directory.Exists(stage) && store.History().Last().Status==InstallStage.RolledBack,
             "Crash recovery discards only an incomplete transaction");
@@ -326,6 +368,13 @@ internal static partial class Program
         AcpClients.Apply(AcpClients.Preview(client,endpoint));
         AcpClients.Restore(client);
         Check(!File.Exists(path),"New IDE settings restore to absence");
+        const string prefix="// Syntax example { 日本語 }\n{\"format_on_save\":\"on\"}";
+        File.WriteAllText(path,prefix);
+        AcpClients.Apply(AcpClients.Preview(client,endpoint));
+        Check(File.ReadAllText(path).StartsWith("// Syntax example { 日本語 }\n{") && AcpClients.Preview(client,endpoint).Inserted=="",
+            "A brace in a leading JSONC comment cannot hide the IDE entry");
+        AcpClients.Restore(client);
+        Check(File.ReadAllText(path)==prefix,"Restoring the editor preserves leading comments exactly");
         await MustFail<InvalidDataException>(()=>Task.FromResult(AcpProtocol.Parse(JsonSerializer.Deserialize<JsonElement>(
             "{\"jsonrpc\":\"2.0\",\"result\":{\"protocolVersion\":9}}"),"2.16.0",0,1)),"Unsupported ACP handshake rejected");
     }

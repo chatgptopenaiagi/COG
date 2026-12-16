@@ -16,6 +16,7 @@ public sealed record AcpEndpoint(string Launcher,string? Node,string? Codex)
             throw new InvalidOperationException("The adapter or its runtime is missing. Use Repair.");
         var info=Script?Processes.StartInfo(Command,[Launcher,..args]):Processes.Tool(Launcher,args);
         info.WorkingDirectory=home;
+        ToolActivation.Minimal(info);
         ProbeEnvironment.Isolate(info,home);
         if(Discovery.ValidFile(Node))ProbeEnvironment.Prepend(info,Path.GetDirectoryName(Node!)!);
         if(!string.IsNullOrEmpty(Codex))
@@ -65,7 +66,9 @@ internal sealed class ProbeEnvironment : IDisposable
 }
 public sealed record AcpResult(string Version,int Protocol,string[] Capabilities,int AdapterPid,DateTimeOffset Checked)
 {
+    public string CodexVersion {get;init;}="";
     public string Summary => $"Codex ACP {Version}   •   protocol {Protocol}   •   probe PID {AdapterPid} (closed)\n"+
+        (CodexVersion==""?"":$"Selected Codex CLI {CodexVersion} passed version and help checks.\n")+
         string.Join(", ",Capabilities)+"\nInitialized in a temporary Codex home. No sign-in or model turn.";
 }
 
@@ -74,7 +77,7 @@ public static class AcpProtocol
     public static async Task<string> Version(AcpEndpoint endpoint,CancellationToken cancel)
     {
         using var sandbox=new ProbeEnvironment();
-        var result=await Processes.Run(endpoint.Start(sandbox.Home,"--version"),10,cancel);
+        var result=await Processes.Run((endpoint with{Codex=null}).Start(sandbox.Home,"--version"),10,cancel);
         cancel.ThrowIfCancellationRequested();
         var match=Regex.Match(result.Output,@"(?im)^\s*(?:@agentclientprotocol/)?codex-acp\s+v?(\d+\.\d+\.\d+(?:[-+][\w.+-]+)?)\s*$");
         if(result.ExitCode!=0 || !match.Success)throw new InvalidOperationException("Codex ACP could not start. Verify its Node.js runtime and package.");
@@ -102,11 +105,36 @@ public static class AcpProtocol
         }
         return new(expected,protocol,[..names],pid,DateTimeOffset.UtcNow);
     }
-    public static async Task<AcpResult> Test(AcpEndpoint endpoint,CancellationToken cancel,int protocol=1)
+    public static async Task<AcpResult> Test(AcpEndpoint endpoint,CancellationToken cancel,int protocol=1,
+        InstallIndex? index=null,string? approvedCliDigest=null,string? requiredCodexRange=null)
     {
         if(protocol is not (1 or 2))throw new ArgumentOutOfRangeException(nameof(protocol));
-        var version=await Version(endpoint,cancel);
         using var sandbox=new ProbeEnvironment();
+        using var pin=endpoint.Codex is {} file?File.OpenRead(file):null;
+        string selected="";
+        if(endpoint.Codex is {} path)
+        {
+            if(Path.GetExtension(path).ToLowerInvariant() is not (".exe" or ".cmd") ||
+                Discovery.Classify(path,"ACP") is not {} candidate)
+                throw new InvalidOperationException("Select an executable or CMD launcher for CODEX_PATH.");
+            // An explicit choice permits one test of those exact bytes. It never
+            // overrides the identity of a file in a managed installation.
+            if(approvedCliDigest!=null && approvedCliDigest!=LauncherIdentity.Digest(path))
+                throw new InvalidOperationException("The selected Codex program changed. Select it again.");
+            if(!LauncherIdentity.CanProbe(ToolId.Codex,path,index))
+            {
+                if(approvedCliDigest==null)
+                    throw new InvalidOperationException("Review the selected Codex program in Codex ACP before starting this adapter.");
+                LauncherIdentity.ReviewFile(new InstallStore().Load(),ToolId.Codex,path,approvedCliDigest,false);
+            }
+            var settings=new Settings{CodexHome=sandbox.Home,WorkingDirectory=sandbox.Home,LauncherNode=endpoint.Node};
+            var check=await Discovery.Verify(candidate,settings,cancel,firstRun:true);
+            if(!check.Install.Eligible)throw new InvalidOperationException("Check the Codex program selected for ACP. "+check.Install.Detail+".");
+            selected=check.Install.Version;
+            if(requiredCodexRange!=null && !Tools.Satisfies(selected,requiredCodexRange))
+                throw new InvalidOperationException("The shared Codex version changed. Repair ACP to select a compatible dependency.");
+        }
+        var version=await Version(endpoint,cancel);
         var info=endpoint.Start(sandbox.Home);
         info.RedirectStandardError=info.RedirectStandardInput=info.RedirectStandardOutput=true;
         info.StandardOutputEncoding=info.StandardInputEncoding=new UTF8Encoding(false);
@@ -129,7 +157,7 @@ public static class AcpProtocol
                 using var packet=JsonDocument.Parse(await reader.Line(token));
                 var root=packet.RootElement;
                 if(root.TryGetProperty("id",out var id) && id.ValueKind==JsonValueKind.Number && id.TryGetInt32(out int n) && n==1)
-                    return Parse(root,version,process.Id,protocol);
+                    return Parse(root,version,process.Id,protocol) with{CodexVersion=selected};
             }
             throw new InvalidDataException("The adapter did not acknowledge initialization.");
         }
