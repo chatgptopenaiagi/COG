@@ -38,21 +38,12 @@ foreach(string path in args.Skip(1))
     if(candidate.Path.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))
     {
         var probe=Processes.Codex(s,false,"app-server","--listen","stdio://");
-        probe.RedirectStandardError=probe.RedirectStandardInput=probe.RedirectStandardOutput=true;
-        using var server=System.Diagnostics.Process.Start(probe)??throw new InvalidOperationException();
-        var drain=Task.WhenAll(server.StandardOutput.BaseStream.CopyToAsync(Stream.Null,token),
-            server.StandardError.BaseStream.CopyToAsync(Stream.Null,token));
-        try
-        {
-            var roles=await CodexProcesses.DetailedSnapshot(token);
-            Check(roles.Any(item=>item.Id==server.Id && item.Role==ProcessRole.AppServer),
-                "A live app-server is distinguished from interactive CLI processes");
-        }
-        finally
-        {
-            server.StandardInput.Close();
-            await Task.WhenAll(server.WaitForExitAsync(token),drain).WaitAsync(TimeSpan.FromSeconds(15),token);
-        }
+        using var server=new StdioProbe(probe,discardOutput:true);
+        var roles=await CodexProcesses.DetailedSnapshot(token);
+        Check(roles.Any(item=>item.Id==server.Child.Id && item.Role==ProcessRole.AppServer),
+            "A live app-server is distinguished from interactive CLI processes");
+        Check(await server.CloseInputAsync(TimeSpan.FromSeconds(15),token)==0,
+            "The isolated role probe exits successfully after EOF independently of inherited pipes");
     }
     Check(set.Has("exec") && set.Has("resume id") && set.Has("fork id"),"Help verifies execution and both interactive session selectors");
     var cmdHelp=await Processes.Run(Processes.Codex(s,false,"exec","--help"),6,token);

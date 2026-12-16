@@ -103,6 +103,17 @@ try
     var inheritedPipe = await Processes.Run(Processes.StartInfo(Environment.ProcessPath!, "--spawn-pipe-holder", holderFile), 1);
     Check("Inherited pipe cannot outlive command deadline", inheritedPipe.TimedOut && watch.Elapsed < TimeSpan.FromSeconds(5));
     // The test job bounds its own descendants. Do not act on a PID from a file.
+    watch.Restart();
+    var probeInfo = Processes.StartInfo(Environment.ProcessPath!, "--spawn-pipe-holder", holderFile);
+    using (var probe = new StdioProbe(probeInfo, discardOutput: true))
+        Check("A protocol parent exits successfully with its stdout still inherited",
+            await probe.CloseInputAsync(TimeSpan.FromSeconds(5), CancellationToken.None) == 0);
+    Check("Disposing the protocol job does not wait on a descendant's stdout", watch.Elapsed < TimeSpan.FromSeconds(6));
+    var visible = Processes.StartInfo(Environment.ProcessPath!, "--hold-pipe");
+    visible.CreateNoWindow = false;
+    bool visibleRefused = false;
+    try { using var invalid = new StdioProbe(visible); } catch (ArgumentException) { visibleRefused = true; }
+    Check("Visible terminals cannot be enrolled in a protocol job", visibleRefused);
     var browsers = Discovery.Browsers(); Check("Supported browser discovered", browsers.Count > 0);
     if (browsers.Count > 0)
     {

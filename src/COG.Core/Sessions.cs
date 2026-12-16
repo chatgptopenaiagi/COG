@@ -104,11 +104,9 @@ public static class SessionInventory
         timeout.CancelAfter(TimeSpan.FromSeconds(15)); var token=timeout.Token;
         var probe=Discovery.ProbeSettings(settings,settings.CodexPath);
         var info=Processes.Codex(probe,false,"app-server","--listen","stdio://");
-        info.RedirectStandardError=info.RedirectStandardInput=info.RedirectStandardOutput=true;
         info.StandardOutputEncoding=info.StandardInputEncoding=new UTF8Encoding(false);
-        using var process=Process.Start(info) ?? throw new InvalidOperationException();
-        using var children=new ProcessLifetime(process);
-        var drain=process.StandardError.BaseStream.CopyToAsync(Stream.Null,token);
+        using var server=new StdioProbe(info);
+        var process=server.Child;
         async Task Send(object packet) => await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(packet).AsMemory(),token);
         var lines=new ProtocolReader(process.StandardOutput);
         async Task<JsonDocument> Receive(int id)
@@ -143,10 +141,9 @@ public static class SessionInventory
         }
         finally
         {
-            try {process.StandardInput.Close(); await process.WaitForExitAsync(token).WaitAsync(TimeSpan.FromSeconds(2));}
+            try {await server.CloseInputAsync(TimeSpan.FromSeconds(2),token);}
             catch { /* The private job owns only this short-lived read client. */ }
             await timeout.CancelAsync();
-            _=drain.ContinueWith(t=>_=t.Exception,TaskContinuationOptions.OnlyOnFaulted);
         }
     }
 

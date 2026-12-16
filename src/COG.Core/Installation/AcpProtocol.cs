@@ -136,14 +136,12 @@ public static class AcpProtocol
         }
         var version=await Version(endpoint,cancel);
         var info=endpoint.Start(sandbox.Home);
-        info.RedirectStandardError=info.RedirectStandardInput=info.RedirectStandardOutput=true;
         info.StandardOutputEncoding=info.StandardInputEncoding=new UTF8Encoding(false);
         using var limit=CancellationTokenSource.CreateLinkedTokenSource(cancel);
         limit.CancelAfter(TimeSpan.FromSeconds(30));
         var token=limit.Token;
-        using var process=Process.Start(info)??throw new InvalidOperationException("ACP launch failed.");
-        using var children=new ProcessLifetime(process);
-        var drain=process.StandardError.BaseStream.CopyToAsync(Stream.Null,token);
+        using var adapter=new StdioProbe(info);
+        var process=adapter.Child;
         try
         {
             var client=new {name="cog",title="COG",version="3.0.0"};
@@ -167,9 +165,8 @@ public static class AcpProtocol
         { throw new InvalidDataException("ACP and its Codex App Server could not initialize. Check the dependency selection."); }
         finally
         {
-            try{process.StandardInput.Close();await process.WaitForExitAsync(token).WaitAsync(TimeSpan.FromSeconds(2));}catch{}
+            try{await adapter.CloseInputAsync(TimeSpan.FromSeconds(2),token);}catch{}
             await limit.CancelAsync();
-            _=drain.ContinueWith(t=>_=t.Exception,TaskContinuationOptions.OnlyOnFaulted);
         }
     }
 }
