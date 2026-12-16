@@ -136,7 +136,7 @@ public static class Github
     }
     public static async Task<GithubStatus> Check(CancellationToken token = default)
     {
-        var gitPath = Discovery.OnPath("git.exe").FirstOrDefault(); var ghPath = Discovery.OnPath("gh.exe").FirstOrDefault();
+        var gitPath = LauncherIdentity.Known(ToolId.Git); var ghPath = LauncherIdentity.Known(ToolId.GitHub);
         var git = gitPath is null ? new CommandResult(-1, "") : await Processes.Run(Processes.StartInfo(gitPath, "--version"), 3, token);
         var gh = ghPath is null ? new CommandResult(-1, "") : await Processes.Run(Processes.StartInfo(ghPath, "--version"), 3, token);
         var auth = ghPath is null ? new CommandResult(-1, "") : await Processes.Run(Processes.StartInfo(ghPath, "auth", "status", "--hostname", "github.com", "--json", "hosts", "--jq", "[.hosts[\"github.com\"][] | {active, login, state}]"), 15, token);

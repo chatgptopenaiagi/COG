@@ -13,7 +13,7 @@ public static class WindowsPackages
         {
             if(LocalData.PrivateTools)return null;
             string alias=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Microsoft","WindowsApps","winget.exe");
-            return File.Exists(alias)?alias:null;
+            return LauncherIdentity.Alias(alias,"winget.exe")?alias:null;
         }
     }
     static string ReadField(string text,string field) =>

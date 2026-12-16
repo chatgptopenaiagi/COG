@@ -4,6 +4,16 @@ namespace Cog;
 // are started until the person accepts the resulting versions and ownership changes.
 public sealed class InstallPlanner(IReleaseSource catalog)
 {
+    // See the running-JVM column in Gradle's compatibility matrix. For
+    // unknown Gradle releases, defer the verdict to the runtime probe.
+    public static bool JavaSupported(string gradle,string java)
+    {
+        var tool=Discovery.ParseVersion(gradle);
+        int jdk=Discovery.ParseVersion(java).Major;
+        if(tool.Major!=9)return true;
+        int max=tool.Minor switch{ <1=>24,<4=>25,<8=>26,_=>27 };
+        return jdk>=17 && jdk<=max;
+    }
     public static ToolId[] Order(IEnumerable<ToolId> selection,Func<ToolId,ToolId[]> requirements)
     {
         var path=new HashSet<ToolId>();
@@ -25,7 +35,7 @@ public sealed class InstallPlanner(IReleaseSource catalog)
         ToolId.Acp=>[ToolId.Node,ToolId.Npm],
         ToolId.Npm=>[ToolId.Node],ToolId.Npx=>[ToolId.Npm],
         ToolId.Cargo=>[ToolId.Rust],ToolId.Flutter=>[ToolId.Git],
-        ToolId.Android or ToolId.Gradle or ToolId.Kotlin=>[ToolId.Java],_=>[]
+        ToolId.Gradle or ToolId.Kotlin=>[ToolId.Java],_=>[]
     };
     public async Task<InstallPlan> Plan(InstallRequest request,InstallIndex index,
         IReadOnlyDictionary<ToolId,ToolStatus> current,CancellationToken cancel)
@@ -37,12 +47,15 @@ public sealed class InstallPlanner(IReleaseSource catalog)
         var roots=request.Selection.Distinct().Where(id=>!request.ManagedOnly || index.Selected(id)!=null).ToArray();
         ToolStatus Status(ToolId id)=>predicted.GetValueOrDefault(id)??new(id,Health.Missing);
         string Requested(ToolId id)=>request.Versions?.GetValueOrDefault(id)??index.Pins.GetValueOrDefault(id)??"";
+        bool MeetsTarget(ToolId id,string version)=>request.Constraints?.GetValueOrDefault(id) is not {Length:>0} wanted ||
+            DevelopmentRegistry.VersionMatches(version,wanted);
         bool Satisfied(ToolId id)
         {
             var status=Status(id);
-            if(!status.Working)return false;
+            if(!status.Working || !MeetsTarget(id,status.Version))return false;
             if(roots.Contains(id) && request.Action==PlanAction.Update)return false;
-            if(roots.Contains(id) && Requested(id) is {Length:>0} wanted && wanted!=status.Version)return false;
+            if(roots.Contains(id) && Requested(id) is {Length:>0} wanted && wanted!=status.Version &&
+                !(ReleaseCatalog.IsSeries(id,wanted) && DevelopmentRegistry.VersionMatches(status.Version,wanted)))return false;
             return true;
         }
         SourceKind Channel(ToolId id)=>id switch
@@ -63,9 +76,24 @@ public sealed class InstallPlanner(IReleaseSource catalog)
         {
             if(resolved.TryGetValue(id,out var item))return item;
             string version=Requested(id);
-            if(request.Action==PlanAction.Repair && version=="" && index.Selected(id) is {} prior) version=prior.Version;
-            var release=await catalog.Resolve(id,version,Channel(id),request.Preview,cancel);
-            if(release.Id!=id || version!="" && release.Version!=version)
+            if(request.Action==PlanAction.Repair && version=="" && index.Selected(id) is {} prior && MeetsTarget(id,prior.Version))
+                version=prior.Version;
+            if(version=="" && Channel(id)==SourceKind.Native)
+            {
+                string? constraint=request.Constraints?.GetValueOrDefault(id);
+                if(request.Action==PlanAction.Update && string.IsNullOrEmpty(constraint))
+                    version=ReleaseCatalog.UpdateLine(id,Status(id).Version);
+                else if(constraint is {Length:>0} && System.Text.RegularExpressions.Regex.IsMatch(constraint,@"^\d+(\.\d+){0,3}(\+\d+)?$"))
+                {
+                    if(ReleaseCatalog.IsSeries(id,constraint) || constraint.Count(c=>c=='.')>=2 &&
+                        id is ToolId.DotNet or ToolId.Python or ToolId.Go or ToolId.Rust or ToolId.CMake or ToolId.Gradle or ToolId.Kotlin or ToolId.Flutter or ToolId.Node)
+                        version=constraint;
+                }
+            }
+            var release=await catalog.ResolveRequirement(id,version,Channel(id),request.Preview,
+                request.Constraints?.GetValueOrDefault(id),cancel);
+            if(release.Id!=id || version!="" && release.Version!=version &&
+                !(ReleaseCatalog.IsSeries(id,version) && DevelopmentRegistry.VersionMatches(release.Version,version)))
                 throw new InvalidDataException("A publisher changed the requested version. Refresh and retry.");
             resolved[id]=release;return release;
         }
@@ -84,6 +112,10 @@ public sealed class InstallPlanner(IReleaseSource catalog)
             void Keep(string reason,bool blocked=false)=>list.Add(new(id,role,
                 present.Source=="Included"?current.GetValueOrDefault(id)??new(id,Health.Missing):present,null,edges,reason,Blocked:blocked));
             if(edges.Any(dep=>list.Any(e=>e.Id==dep && e.Blocked))){Keep("Required dependency unavailable.",true);continue;}
+            if(present.Status==Health.Untested && present.Path!="")
+            {
+                Keep("An existing installation needs review. Select it in Manage locations before changing this component.",true);continue;
+            }
             if(Satisfied(id) && !nodeConflict)
             {
                 Keep(present.Source=="Included" ? "Version "+present.Version+" is included with the planned runtime.":"Already satisfied. Keep this installation.");continue;
@@ -105,8 +137,15 @@ public sealed class InstallPlanner(IReleaseSource catalog)
             if(request.Action==PlanAction.Update && roots.Contains(id) && !present.Working)
             {Keep("Choose Install or Repair for a missing component.",true);continue;}
             var release=await Resolve(id);
+            if(!MeetsTarget(id,release.Version))
+            {Keep("Available version "+release.Version+" does not satisfy this project's version constraint. Choose a matching release or select another local version.",true);continue;}
             if(id==ToolId.Node && !Compatible(release.Version))
             {Keep("This Node.js version is incompatible with the selected package constraints. Choose a compatible LTS.",true);continue;}
+            if(id==ToolId.Gradle && !JavaSupported(release.Version,Status(ToolId.Java).Version))
+            {Keep("Gradle 9 needs a compatible JVM. Select a supported JDK and review this plan again.",true);continue;}
+            if(id is ToolId.Gradle or ToolId.Kotlin && release.Format==PackageFormat.Zip &&
+                (JvmPath.UnsafeForBatch(index.Location) || JvmPath.UnsafeForBatch(Status(ToolId.Java).Path)))
+            {Keep("This install path is unsafe for the publisher's command script. "+JvmPath.LocationHelp,true);continue;}
             if(id!=ToolId.Node && release.NodeRanges is {Length:>0} ranges && ranges.Any(r=>!Tools.Satisfies(Status(ToolId.Node).Version,r)))
             {Keep("A compatible Node.js runtime is required. Review the Node.js version pin.",true);continue;}
             if(request.Action==PlanAction.Update && present.Working)
@@ -120,10 +159,21 @@ public sealed class InstallPlanner(IReleaseSource catalog)
             {Keep("A private installation is active. Update it privately or select an existing WinGet installation.",true);continue;}
             if(release.Format==PackageFormat.WinGet && present.Working && !await WindowsPackages.Owns(release,cancel))
             {Keep("The current installation could not be tied to this WinGet package. Use its owner or a private version.",true);continue;}
+            if(release.Format==PackageFormat.BuildTools && present.Status!=Health.Missing)
+            {
+                if(!present.Source.StartsWith("Microsoft.VisualStudio.Product.",StringComparison.Ordinal) ||
+                    present.Working && present.Source!="Microsoft.VisualStudio.Product.BuildTools")
+                {Keep("Manage this edition in Microsoft Visual Studio Installer. No additional copy will be installed.",true);continue;}
+                release=release with{Files=[],Version=present.Working?release.Version:present.Version};
+            }
             string? useCli=null;
             string decision=release.Format switch
             {
                 PackageFormat.WinGet=>"WinGet manages this change. Its installer may request authorization, licenses or a restart. No COG rollback.",
+                PackageFormat.BuildTools=>(present.Status==Health.Missing?"Start Microsoft Build Tools setup":
+                    (present.Working?"Update the existing Build Tools instance":"Modify the existing "+present.Source+" workload")+" at "+present.Path)+
+                    (present.Working?".":". Request Desktop development with C++ and recommended components, including the x64 compiler and Windows SDK.")+
+                    " Machine-wide change. Review size, licenses, elevation and restart prompts in Visual Studio Installer. Use that installer for recovery. No automatic COG rollback.",
                 PackageFormat.Setup=>"Run the verified COG setup after closing this window. Your settings are retained.",
                 _ when present.Owner==Ownership.CogManaged=>"Validate a new private version and retain the previous one.",
                 _ when present.Path!=""=>"Use a private version in COG. Keep the existing installation untouched.",
@@ -144,6 +194,12 @@ public sealed class InstallPlanner(IReleaseSource catalog)
                 else decision+=" Include the adapter's own Codex "+release.SuppliedCodex+" dependency.";
             }
             if(nodeConflict)decision+=" The existing runtime is incompatible with this package.";
+            if(release.Format==PackageFormat.RustComponents)
+                decision+=" Includes rustc, host standard library, Cargo, Rustfmt and Clippy. Building Windows executables also needs an MSVC linker and Windows SDK.";
+            if(id==ToolId.Android)
+                decision+=" This installs the Android CLI. Review SDK packages separately in Development. Review Google's SDK terms before proceeding at https://developer.android.com/studio/terms";
+            if(id is ToolId.Java or ToolId.Gradle or ToolId.Kotlin && index.Location.Any(c=>c>127))
+                decision+=" Some JVMs cannot use this folder's characters. If verification fails, "+JvmPath.LocationHelp;
             list.Add(new(id,role,present,release,edges,decision,useCli));
             predicted[id]=new(id,Health.Verified,release.Version,Owner:Ownership.CogManaged,Source:"Planned");
             void Include(ToolId tool,string? version)
@@ -153,6 +209,7 @@ public sealed class InstallPlanner(IReleaseSource catalog)
             }
             if(id==ToolId.Node){Include(ToolId.Npm,release.BundledNpm);Include(ToolId.Npx,release.BundledNpm);}
             if(id==ToolId.Npm)Include(ToolId.Npx,release.Version);
+            if(id==ToolId.Rust)Include(ToolId.Cargo,release.Version);
             if(id==ToolId.Flutter)Include(ToolId.Dart,release.BundledDart);
         }
         return new(request,index.Revision,[..list],index.Location);

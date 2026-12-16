@@ -14,7 +14,7 @@
       </Grid>
     </DataTemplate>
   </Window.Resources>
-  <Grid>
+  <Grid Background="{DynamicResource Surface}">
     <Grid.ColumnDefinitions><ColumnDefinition Width="216"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
     <Border Background="{DynamicResource Rail}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
       <DockPanel Margin="13,0,13,16">
@@ -223,7 +223,7 @@
             <TextBlock Text="Command preview" Style="{StaticResource Section}"/>
             <TextBlock x:Name="CommandLine" FontFamily="Cascadia Mono, Consolas" Foreground="{DynamicResource Accent}" TextWrapping="Wrap" Margin="0,0,0,10"/>
             <WrapPanel>
-              <Button Content="Preview exact command" Click="PreviewTerminalClick"/>
+              <Button x:Name="ShowExactCommand" Content="Preview exact command" Click="PreviewTerminalClick"/>
               <Button Content="Copy PowerShell command" Click="CopyCommandClick"/>
             </WrapPanel>
             <TextBox x:Name="TerminalPreview" Style="{StaticResource Output}" Visibility="Collapsed" AutomationProperties.Name="Exact command preview"/>
@@ -344,6 +344,8 @@
           </StackPanel></Border>
         </StackPanel>
         <StackPanel x:Name="InstrumentsPage" Visibility="Collapsed">
+          <local:DevelopmentCenter x:Name="DevelopmentPane"/>
+          <Expander x:Name="LegacyInventory" Header="Launcher and optional registry status" Foreground="{DynamicResource Ink}">
           <Border Style="{StaticResource Card}"><StackPanel>
             <DockPanel>
               <Button DockPanel.Dock="Right" Content="Refresh instruments" Click="InfrastructureClick" Margin="0"/>
@@ -370,6 +372,7 @@
             <TextBox x:Name="ToolDetail" Style="{StaticResource Output}" AutomationProperties.Name="Selected instrument" Text="Choose an instrument to see its installation path, activation requirements and verification limits."/>
             <WrapPanel><Button x:Name="VerifyTool" Content="Verify selected version…" Click="VerifyToolClick" IsEnabled="False"/><Button Content="Copy path" Click="CopyToolPathClick"/></WrapPanel>
           </StackPanel></Border>
+          </Expander>
         </StackPanel>
         <StackPanel x:Name="SkillsPage" Visibility="Collapsed">
           <Border Style="{StaticResource Card}"><StackPanel>
@@ -551,6 +554,9 @@
             <Button Content="Discard edits" Click="ResetClick"/>
           </WrapPanel>
           <TextBlock Text="COG 3.0 • Adaptive Guardian Engineering Edition • Independent companion for Codex CLI" Style="{StaticResource Note}"/>
+          <Expander x:Name="RuntimeNotices" Header="Runtime licenses and notices" Expanded="ShowRuntimeNotices" Margin="0,14,0,8">
+            <TextBox x:Name="NoticeText" Style="{StaticResource Output}" Height="240" AutomationProperties.Name="Runtime licenses and notices"/>
+          </Expander>
         </StackPanel>
         <StackPanel x:Name="DiagnosticsPage" Visibility="Collapsed">
           <Button Content="Installation Center" Click="NavigateClick" Tag="14" Style="{StaticResource LinkButton}" HorizontalAlignment="Left"/>

@@ -10,5 +10,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../COG.Core/COG.Core.csproj" />
+    <EmbeddedResource Include="$(RuntimeNoticeText)" LogicalName="Cog.RuntimeNotices" Condition="'$(RuntimeNoticeText)' != ''" />
   </ItemGroup>
 </Project>

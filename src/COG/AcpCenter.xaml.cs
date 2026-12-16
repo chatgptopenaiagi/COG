@@ -37,7 +37,7 @@ public partial class AcpCenter : UserControl
         {
             var index=store.Load();
             var receipt=index.Selected(ToolId.Acp);
-            var file=index.Executable(ToolId.Acp)??SetupInspection.FindSystem(ToolId.Acp);
+            var file=LauncherIdentity.Known(ToolId.Acp);
             var node=Discovery.NodePath();
             return (index,receipt,file,node,clients:AcpClients.Discover());
         },token);
@@ -93,8 +93,9 @@ public partial class AcpCenter : UserControl
         {
             await Task.Run(async ()=>
             {
+                string hash=LauncherIdentity.Digest(file);
                 _=await AcpProtocol.Version(new(file,Discovery.NodePath(),null),token);
-                store.Change(s=>{s.Active.Remove(ToolId.Acp);s.External[ToolId.Acp]=file;});
+                store.Change(s=>LauncherIdentity.ReviewFile(s,ToolId.Acp,file,hash,true));
             },token);
             await Discover(token);
         });

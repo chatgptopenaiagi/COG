@@ -3,7 +3,11 @@ using System.Text;
 
 namespace Cog;
 
-public sealed record CommandResult(int ExitCode, string Output, bool TimedOut = false);
+public sealed record CommandResult(int ExitCode, string Output, bool TimedOut = false)
+{
+    public string StandardOutput { get; init; } = Output;
+    public string StandardError { get; init; } = "";
+}
 public static class Processes
 {
     // PowerShell treats all four Unicode single quotation marks as delimiters.
@@ -36,7 +40,10 @@ public static class Processes
                 _ = completion.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
                 return new(-1, "", true);
             }
-            return new(process.ExitCode, (await stdout) + "\n" + (await stderr));
+            return new(process.ExitCode, (await stdout) + "\n" + (await stderr))
+            {
+                StandardOutput=await stdout,StandardError=await stderr
+            };
         }
         catch (IOException) { return new(-1, ""); }
         catch (System.ComponentModel.Win32Exception) { return new(-1, ""); }
@@ -50,15 +57,17 @@ public static class Processes
     }
     public static string WindowsPowerShell => Path.Combine(Environment.SystemDirectory,"WindowsPowerShell","v1.0","powershell.exe");
     public static string CommandPrompt => Path.Combine(Environment.SystemDirectory, "cmd.exe");
-    public static readonly string[] ExcludedKeys = ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN"];
-    public static ProcessStartInfo Tool(string path, IReadOnlyList<string> args, string? shell = null, HostMode host = HostMode.Automatic)
+    public static readonly string[] ExcludedKeys = ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN",
+        "NODE_OPTIONS","NODE_PATH","NODE_AUTH_TOKEN","NPM_TOKEN"];
+    public static ProcessStartInfo Tool(string path, IReadOnlyList<string> args, string? shell = null, HostMode host = HostMode.Automatic,
+        string? selectedNode = null)
     {
         if (!Path.IsPathFullyQualified(path) || !File.Exists(path)) throw new InvalidOperationException("The selected program is missing. Refresh discovery.");
         var ext = Path.GetExtension(path).ToLowerInvariant();
         if (ext is ".js" or ".mjs" or ".cjs")
         {
             if (!Discovery.IsPublicBin(path)) throw new InvalidOperationException("Cannot verify the npm package entry.");
-            var node = Discovery.NodePath() ?? throw new InvalidOperationException("This npm installation needs Node.js.");
+            var node = selectedNode ?? Discovery.NodePath() ?? throw new InvalidOperationException("This npm installation needs Node.js.");
             args = [path, ..args]; path = node; ext = ".exe";
         }
         if (ext is not (".exe" or ".ps1" or ".cmd" or ".bat"))
@@ -66,7 +75,7 @@ public static class Processes
         if (ext == ".ps1" || host == HostMode.PowerShell)
         {
             if (host == HostMode.PowerShell && !File.Exists(shell)) throw new InvalidOperationException("Select an available PowerShell first.");
-            string engine = File.Exists(shell) ? shell : Discovery.OnPath("pwsh.exe").FirstOrDefault() ?? WindowsPowerShell;
+            string engine = File.Exists(shell) ? shell : LauncherIdentity.Known(ToolId.PowerShell) ?? WindowsPowerShell;
             if (ext is ".cmd" or ".bat")
             {
                 // PowerShell's legacy cmd argument passing can reinterpret data. Use the same guarded adapter.
@@ -77,7 +86,8 @@ public static class Processes
                 CopyBatchEnvironment(batch,wrapper);
                 return wrapper;
             }
-            var command = "& " + QuotePs(path) + " " + string.Join(" ",args.Select(QuotePs)) + "; exit $LASTEXITCODE";
+            var command = "& " + QuotePs(path) + " " + string.Join(" ",args.Select(QuotePs)) +
+                "; if (-not $? -and -not $LASTEXITCODE) { exit 1 }; exit $LASTEXITCODE";
             return StartInfo(engine, "-NoLogo", "-NoProfile", "-Command", command);
         }
         if (ext is ".cmd" or ".bat" || host == HostMode.CommandPrompt) return Batch(path,args);
@@ -109,8 +119,21 @@ public static class Processes
     public static ProcessStartInfo Codex(Settings settings, bool terminal, params string[] arguments) =>
         Invocation(settings, terminal, HostMode.Automatic, arguments);
     public static ProcessStartInfo Invocation(Settings settings, bool terminal, HostMode host, params string[] arguments)
+        =>Invocation(settings,terminal,host,out _,arguments);
+    internal static void PinNode(ProcessStartInfo info,string directory)
     {
-        var info = Tool(settings.CodexPath,arguments,settings.PowerShellPath,host);
+        if(directory.Contains(';') || !Path.IsPathFullyQualified(directory))
+            throw new InvalidOperationException("Choose a Node.js folder that can be represented in Windows PATH.");
+        string inherited=info.Environment.TryGetValue("PATH",out string? value)?value??"":"";
+        if(inherited.Length+directory.Length+1>32760)throw new InvalidOperationException("The selected process PATH is too long.");
+        info.Environment["PATH"]=directory+";"+inherited;
+        info.Environment["NoDefaultCurrentDirectoryInExePath"]="1";
+        foreach(var key in ExcludedKeys)info.Environment.Remove(key);
+    }
+    internal static ProcessStartInfo Invocation(Settings settings,bool terminal,HostMode host,out string? nodeBin,params string[] arguments)
+    {
+        nodeBin=null;
+        var info = Tool(settings.CodexPath,arguments,settings.PowerShellPath,host,settings.LauncherNode);
         if (host == HostMode.CommandPrompt && settings.CodexPath.EndsWith(".ps1",StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("For Command Prompt, select the npm command launcher or a native executable.");
         if (host == HostMode.WindowsTerminal)
@@ -139,17 +162,34 @@ public static class Processes
             CopyBatchEnvironment(info,window); info = window;
         }
         info.CreateNoWindow = !terminal;
+        if(terminal)PrepareConsole(info);
         info.WorkingDirectory = settings.WorkingDirectory;
         info.Environment["CODEX_HOME"] = settings.CodexHome;
         foreach (var key in ExcludedKeys) info.Environment.Remove(key);
+        if(Path.GetExtension(settings.CodexPath).ToLowerInvariant() is ".cmd" or ".ps1" or ".bat" &&
+            Discovery.Classify(settings.CodexPath,"")?.Channel==Distribution.Npm)
+        {
+            string node=LauncherIdentity.WrapperNode(settings.CodexPath,settings.LauncherNode);
+            nodeBin=Path.GetDirectoryName(node)!;
+            PinNode(info,nodeBin);
+        }
         return info;
     }
-    public static string Preview(ProcessStartInfo info)
+    public static void PrepareConsole(ProcessStartInfo info)
+    {
+        // A GUI started by a noninteractive runner can inherit TERM=dumb.
+        // This is a new Windows console. Let Codex detect its actual host.
+        if(info.Environment.TryGetValue("TERM",out string? term) && term?.Equals("dumb",StringComparison.OrdinalIgnoreCase)==true)
+            info.Environment.Remove("TERM");
+    }
+    public static string Preview(ProcessStartInfo info,ScopedEnvironment? scope=null,string? nodeBin=null)
     {
         // Paste in PowerShell 7. Only child environment differences are included.
         var text = new StringBuilder("$p = [Diagnostics.ProcessStartInfo]::new(" + QuotePs(info.FileName) + ")\n");
         text.AppendLine("$p.UseShellExecute = $false");
         text.AppendLine("$p.WorkingDirectory = " + QuotePs(info.WorkingDirectory));
+        if(!info.CreateNoWindow && !info.Environment.ContainsKey("TERM"))
+            text.AppendLine("if ($p.Environment['TERM'] -eq 'dumb') { [void]$p.Environment.Remove('TERM') }");
         foreach (string key in ExcludedKeys) if (!info.Environment.ContainsKey(key))
             text.AppendLine("[void]$p.Environment.Remove(" + QuotePs(key) + ")");
         bool wtBatch=info.ArgumentList.Any(a=>a.Contains("$env:COG_BATCH_SYNTAX"));
@@ -159,6 +199,8 @@ public static class Processes
                   (info.Arguments.Contains("%"+e.Key+"%") || info.ArgumentList.Any(a=>a.Contains("%"+e.Key+"%")) ||
                    wtBatch && info.Environment["COG_BATCH_SYNTAX"]?.Contains("%"+e.Key+"%")==true))))
             text.AppendLine("$p.Environment[" + QuotePs(pair.Key) + "] = " + QuotePs(pair.Value ?? ""));
+        if(scope!=null)text.Append(scope.Preview());
+        if(nodeBin!=null)text.AppendLine("$p.Environment['PATH'] = "+QuotePs(nodeBin+";")+" + $p.Environment['PATH']");
         foreach (var arg in info.ArgumentList) text.AppendLine("$p.ArgumentList.Add(" + QuotePs(arg) + ")");
         if (info.Arguments.Length > 0) text.AppendLine("$p.Arguments = " + QuotePs(info.Arguments));
         return text.Append("[void][Diagnostics.Process]::Start($p)").ToString();

@@ -24,7 +24,8 @@ function Invoke-CogDotNet([string[]]$Arguments){
 }
 Push-Location $root
 try{
-    $tools='COG.Tests','COG.UiTests','COG.LiveTests'
+    Invoke-CogDotNet @('restore','src/COG.Core','--locked-mode')
+    $tools='COG.Tests','COG.UiTests','COG.LiveTests','COG.InstallTests'
     foreach($name in $tools){
         Invoke-CogDotNet @('build',"tests/$name",'-c','Release')
         $test=Join-Path $folder "harness\$name"
@@ -48,18 +49,38 @@ try{
         if(Test-Path -LiteralPath $notices){Copy-Item -LiteralPath $notices -Destination (Join-Path $payload ($framework.name+'.THIRD-PARTY-NOTICES.txt'))}
     }
     if((Get-Item (Join-Path $payload 'COG.exe')).VersionInfo.ProductVersion -ne '3.0.0'){throw 'Unexpected product version.'}
+    $noticesFile=Join-Path $evidence 'runtime-notices.txt'
+    $cryptoKey=$assets.libraries.Keys | Where-Object {$_ -like 'BouncyCastle.Cryptography/*'} | Select-Object -First 1
+    if(!$cryptoKey){throw 'Missing the OpenPGP runtime dependency.'}
+    $cryptoLicense=$assets.packageFolders.Keys | ForEach-Object {Join-Path $_ $assets.libraries[$cryptoKey].path 'LICENSE.md'} |
+        Where-Object {Test-Path -LiteralPath $_} | Select-Object -First 1
+    if(!$cryptoLicense){throw 'Missing the OpenPGP dependency license.'}
+    Copy-Item -LiteralPath $cryptoLicense -Destination (Join-Path $payload 'BouncyCastle.Cryptography.LICENSE.txt')
+    $sections=Get-ChildItem -LiteralPath $payload -Filter '*.txt' -File | Sort-Object Name |
+        ForEach-Object {$_.Name+[Environment]::NewLine+[IO.File]::ReadAllText($_.FullName)}
+    if($sections.Count -lt 4){throw 'Runtime notice collection is incomplete.'}
+    [IO.File]::WriteAllText($noticesFile,($sections -join ([Environment]::NewLine+[Environment]::NewLine)))
+    $singleDir=Join-Path $folder 'bundle'
+    Invoke-CogDotNet @('publish','src/COG/COG.csproj','-c','Release','-r','win-x64','--self-contained','true',
+        '-p:PublishSingleFile=true','-p:IncludeNativeLibrariesForSelfExtract=true','-p:EnableCompressionInSingleFile=true',
+        "-p:RuntimeNoticeText=$noticesFile",'-p:DebugType=None','-p:DebugSymbols=false','-o',$singleDir)
+    $bundleFiles=@(Get-ChildItem -LiteralPath $singleDir -Recurse -File -Force)
+    if($bundleFiles.Count -ne 1 -or $bundleFiles[0].Name -ne 'COG.exe' -or
+        $bundleFiles[0].VersionInfo.ProductVersion -ne '3.0.0'){throw 'Unexpected single-file payload.'}
+    $single=Join-Path $release 'COG-3.0.0-win-x64.exe'
+    Copy-Item -LiteralPath $bundleFiles[0].FullName -Destination $single
     $files=@(Get-ChildItem -LiteralPath $payload -Recurse -File -Force|Sort-Object FullName|ForEach-Object{
         $rel=[IO.Path]::GetRelativePath($payload,$_.FullName).Replace('\','/')
         if($_.Extension -notin '.dll','.json','.exe','.txt' -or
             ($_.Extension -eq '.exe' -and $_.Name -notin 'COG.exe','createdump.exe') -or
             ($_.Extension -eq '.json' -and $_.Name -notin 'COG.deps.json','COG.runtimeconfig.json') -or
-            ($_.Extension -eq '.txt' -and $_.Name -notmatch '^Microsoft\.(WindowsDesktop|NETCore)\.App\.(LICENSE|THIRD-PARTY-NOTICES)\.txt$') -or
+            ($_.Extension -eq '.txt' -and $_.Name -ne 'BouncyCastle.Cryptography.LICENSE.txt' -and $_.Name -notmatch '^Microsoft\.(WindowsDesktop|NETCore)\.App\.(LICENSE|THIRD-PARTY-NOTICES)\.txt$') -or
             $rel -match 'codex|\.codex|\.dpapi|test[s]?\.exe|browser-profile|^settings\.json$'){throw "Unexpected file in application payload $rel"}
         [pscustomobject]@{name=$rel;length=$_.Length;sha256=(Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant()}
     })
     $files | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $evidence 'payload.json') -Encoding utf8NoBOM
-    $source=@(Get-ChildItem -LiteralPath 'src','installer','tests' -Recurse -File -Force |
-        Where-Object {$_.FullName -notmatch '\\(bin|obj)\\'} ) + @(Get-Item 'Directory.Build.props','global.json','scripts/build.ps1')
+    $source=@(Get-ChildItem -LiteralPath 'src','installer','tests','scripts' -Recurse -File -Force |
+        Where-Object {$_.FullName -notmatch '\\(bin|obj)\\'} ) + @(Get-Item 'Directory.Build.props','global.json')
     $source | ForEach-Object {
         [pscustomobject]@{name=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/');sha256=(Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant()}
     } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'inputs.json') -Encoding utf8NoBOM
@@ -72,6 +93,8 @@ try{
     [pscustomobject]@{version='3.0.0';utc=[datetime]::UtcNow.ToString('o');rid='win-x64';payloadCount=$files.Count
         frameworks=$runtime.runtimeOptions.includedFrameworks;setupSha256=(Get-FileHash -LiteralPath $setup).Hash.ToLowerInvariant()
         portableSha256=(Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()
+        singleSha256=(Get-FileHash -LiteralPath $single).Hash.ToLowerInvariant()
+        noticesSha256=(Get-FileHash -LiteralPath $noticesFile).Hash.ToLowerInvariant()
         compilerSha256=(Get-FileHash -LiteralPath $compiler).Hash.ToLowerInvariant()
         manifestSha256=(Get-FileHash -LiteralPath (Join-Path $evidence 'payload.json')).Hash.ToLowerInvariant()
     } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $evidence 'build.json') -Encoding utf8NoBOM

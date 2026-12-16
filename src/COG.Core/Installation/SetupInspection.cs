@@ -66,6 +66,7 @@ public static class SetupInspection
     {
         if(LocalData.PrivateTools)yield break;
         string file=FileName(id);
+        if(id==ToolId.Android)yield return AndroidTools.UserBinary;
         foreach(var name in id switch
         {
             ToolId.Codex=>new[]{file,"codex.cmd","codex.ps1"},ToolId.Acp=>[file,"codex-acp.exe","codex-acp.ps1"],_=>[file]
@@ -113,12 +114,15 @@ public static class SetupInspection
         }
     }
     public static string? FindSystem(ToolId id)=>Locations(id).FirstOrDefault(p=>Discovery.ValidFile(p) &&
-        !(id==ToolId.Python && Discovery.IsAlias(p)));
-    static Ownership Owner(string path)
+        !(id==ToolId.Python && Discovery.IsAlias(p)) && !(id==ToolId.Android && AndroidTools.Downloader(p)));
+    public static Ownership Owner(string path)
     {
         if(path.Contains(@"\WinGet\",StringComparison.OrdinalIgnoreCase) || path.Contains(@"\npm\",StringComparison.OrdinalIgnoreCase) ||
             path.Contains(@"\WindowsApps\",StringComparison.OrdinalIgnoreCase))return Ownership.PackageManager;
-        return path.StartsWith(Programs+"\\",StringComparison.OrdinalIgnoreCase)?Ownership.SystemManaged:Ownership.UserManaged;
+        if(path.Contains(@"\node_modules\.bin\",StringComparison.OrdinalIgnoreCase) || path.Contains(@"\.venv\",StringComparison.OrdinalIgnoreCase))
+            return Ownership.Project;
+        return new[]{Programs,Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),Environment.GetFolderPath(Environment.SpecialFolder.Windows)}
+            .Any(dir=>dir!="" && path.StartsWith(dir+"\\",StringComparison.OrdinalIgnoreCase))?Ownership.SystemManaged:Ownership.UserManaged;
     }
     public static async Task<ToolStatus> Probe(ToolId id,string path,Ownership owner,CancellationToken cancel)
     {
@@ -147,12 +151,23 @@ public static class SetupInspection
         {
             ToolId.Java or ToolId.Kotlin=>["-version"],ToolId.BuildTools=>["-nologo","-version"],
             ToolId.Go=>["version"],ToolId.Flutter=>["--no-version-check","--version","--machine"],
+            ToolId.Android=>["--no-metrics","--version"],
             _=>["--version"]
         };
         using var sandbox2=new ProbeEnvironment();
         var psi=Processes.Tool(path,args);
         psi.WorkingDirectory=sandbox2.Home;
         ProbeEnvironment.Isolate(psi,sandbox2.Home);
+        if(id==ToolId.Android)AndroidTools.Isolate(psi,sandbox2.Home);
+        if(id==ToolId.Dart)psi.Environment["DART_SUPPRESS_ANALYTICS"]="true";
+        if(id is ToolId.Java or ToolId.Kotlin or ToolId.Gradle)JvmPath.Isolate(psi);
+        if(id is ToolId.Kotlin or ToolId.Gradle)
+        {
+            if(JvmPath.UnsafeForBatch(path) || LauncherIdentity.Known(ToolId.Java) is not {} java || JvmPath.UnsafeForBatch(java))
+                return new(id,Health.Untested,Path:path,Owner:owner,Detail:"Review the JDK and command script paths. "+JvmPath.LocationHelp);
+            psi.Environment["JAVA_HOME"]=JvmPath.Home(java);
+            psi.Environment["GRADLE_USER_HOME"]=Path.Combine(sandbox2.Home,"gradle");
+        }
         if(id is ToolId.Npm or ToolId.Npx && Discovery.NodePath() is {} node)
             ProbeEnvironment.Prepend(psi,Path.GetDirectoryName(node)!);
         if(id is ToolId.Rust or ToolId.Cargo)
@@ -160,7 +175,7 @@ public static class SetupInspection
             psi.Environment["RUSTUP_AUTO_INSTALL"]="0";
             psi.Environment["RUSTUP_NO_UPDATE_CHECK"]="1";
         }
-        var result=await Processes.Run(psi,10,cancel);
+        var result=await Processes.Run(psi,id==ToolId.Android?60:10,cancel);
         cancel.ThrowIfCancellationRequested();
         string versionFound=Regex.Match(result.Output,@"(?<!\d)\d{1,5}\.\d{1,6}(?:\.\d{1,9}){0,3}").Value;
         bool passed=result.ExitCode==0 && versionFound!="" && (id!=ToolId.Npm || RuntimeInstaller.NpmCli(path)!=null);
@@ -188,6 +203,8 @@ public static class SetupInspection
                 }
                 var receipt=index.Selected(id);
                 path=index.Executable(id);
+                if(id==ToolId.BuildTools && path==null && await VisualStudioPackages.Inspect(ct) is {} studio)
+                {statuses[id]=studio;return;}
                 if(path==null && verified?.GetValueOrDefault(id) is { Working:true } existing && Discovery.ValidFile(existing.Path))
                 {statuses[id]=existing;return;}
                 bool configured=path!=null;
@@ -208,6 +225,21 @@ public static class SetupInspection
                         "Launcher fingerprint matches the verified installation.",receipt.Architecture,
                         thorough?DateTimeOffset.UtcNow:receipt.VerifiedAt,receipt.Publisher,receipt.Capabilities);return;
                 }
+                if(!LauncherIdentity.CanProbe(id,path,index))
+                {
+                    if(!configured)
+                    {
+                        var known=id==ToolId.Codex
+                            ? Discovery.QuickCandidates("",settings.CodexHome).FirstOrDefault(c=>LauncherIdentity.CanProbe(id,c.Path,index))?.Path
+                            : LauncherIdentity.Known(id);
+                        if(known!=null){path=known;owner=Owner(path);}
+                    }
+                    if(!LauncherIdentity.CanProbe(id,path,index))
+                    {
+                        statuses[id]=new(id,owner==Ownership.CogManaged?Health.Damaged:Health.Untested,Path:path,Owner:owner,Detail:LauncherIdentity.Review);
+                        return;
+                    }
+                }
                 var probe=await Probe(id,path,owner,ct);
                 if(id==ToolId.Acp && thorough)
                 {
@@ -217,6 +249,7 @@ public static class SetupInspection
                 if(id==ToolId.Codex && !probe.Working)
                     foreach(var next in Discovery.QuickCandidates("",settings.CodexHome).Where(c=>!Discovery.Paths.Equals(c.Path,path)).DistinctBy(c=>c.Path).Take(5))
                     {
+                        if(!LauncherIdentity.CanProbe(id,next.Path,index))continue;
                         var another=await Probe(id,next.Path,Owner(next.Path),ct);
                         if(another.Working){probe=another with {Detail="A working alternative was found. Review the selected launcher."};break;}
                     }

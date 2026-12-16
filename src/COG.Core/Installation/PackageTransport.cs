@@ -17,7 +17,9 @@ public sealed class PackageTransport
     {
         "releases.openai.com","api.github.com","github.com","raw.githubusercontent.com",
         "objects.githubusercontent.com","release-assets.githubusercontent.com","registry.npmjs.org",
-        "nodejs.org","storage.googleapis.com","services.gradle.org","downloads.gradle.org","dl.google.com"
+        "nodejs.org","storage.googleapis.com","services.gradle.org","downloads.gradle.org","dl.google.com",
+        "developer.android.com","www.python.org","go.dev","builds.dotnet.microsoft.com","www.sqlite.org","sqlite.org",
+        "static.rust-lang.org","download.visualstudio.microsoft.com","aka.ms"
     };
     static readonly HttpClient Default=new(new SocketsHttpHandler
     {
@@ -29,12 +31,14 @@ public sealed class PackageTransport
     public static Uri Check(Uri url)
     {
         if(!url.IsAbsoluteUri || url.Scheme!="https" || !url.IsDefaultPort || url.UserInfo.Length!=0 ||
-            !Hosts.Contains(url.IdnHost)) throw new InvalidDataException("This download is outside the supported publisher hosts.");
+            !Hosts.Contains(url.IdnHost) || url.IdnHost=="aka.ms" &&
+            !Regex.IsMatch(url.AbsoluteUri,@"\Ahttps://aka\.ms/vs/(?:[0-9]{1,3}/)?stable/channel\z"))
+            throw new InvalidDataException("This download is outside the supported publisher hosts.");
         return url;
     }
     public static string Digest(string digest)
     {
-        if(!Regex.IsMatch(digest,@"\A(?:sha256:[a-f0-9]{64}|sha512:[a-f0-9]{128})\z",RegexOptions.IgnoreCase))
+        if(!Regex.IsMatch(digest,@"\A(?:(?:sha256|sha3-256):[a-f0-9]{64}|sha512:[a-f0-9]{128})\z",RegexOptions.IgnoreCase))
             throw new InvalidDataException("No supported upstream checksum was supplied.");
         return digest.ToLowerInvariant();
     }
@@ -99,7 +103,14 @@ public sealed class PackageTransport
         await using var file=File.OpenRead(path);
         if(file.Length==0 || item.Bytes!=null && file.Length!=item.Bytes)
             throw new InvalidDataException("Download length does not match the publisher. Retry the download.");
-        byte[] actual=digest.StartsWith("sha512:") ? await SHA512.HashDataAsync(file,cancel) : await SHA256.HashDataAsync(file,cancel);
+        byte[] actual=digest.Split(':')[0] switch
+        {
+            "sha512"=>await SHA512.HashDataAsync(file,cancel),
+            "sha3-256" when SHA3_256.IsSupported=>await SHA3_256.HashDataAsync(file,cancel),
+            "sha3-256"=>throw new NotSupportedException("SHA3-256 verification is unavailable on this Windows build. Use a verified package manager."),
+            "sha256"=>await SHA256.HashDataAsync(file,cancel),
+            _=>throw new InvalidDataException("Unsupported publisher digest.")
+        };
         if(!CryptographicOperations.FixedTimeEquals(actual,Convert.FromHexString(item.Hash)))
             throw new InvalidDataException("Package checksum mismatch. The download was rejected.");
     }

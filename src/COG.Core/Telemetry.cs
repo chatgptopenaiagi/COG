@@ -22,7 +22,7 @@ public static class ResourceMonitor
     public static async Task<ResourceSample> Sample(string directory,CancellationToken cancel)
     {
         bool initial=GetSystemTimes(out long idle,out long kernel,out long user);
-        var gpu=Discovery.OnPath("nvidia-smi.exe").FirstOrDefault();
+        var gpu=HardwareOverview.NvidiaProgram();
         var gpuTask=gpu==null?Task.FromResult<string[]>([]):Discovery.Query(gpu,cancel,"--query-gpu=name,utilization.gpu,memory.used,memory.total","--format=csv,noheader,nounits");
         long free=0,total=0;
         try

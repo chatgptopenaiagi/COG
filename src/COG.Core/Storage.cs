@@ -58,7 +58,15 @@ public sealed class Settings
     public string CodexProfile { get; set; } = "";
     public string Reasoning { get; set; } = "";
     public string TerminalHost { get; set; } = "Automatic";
-    public Settings Snapshot() => JsonSerializer.Deserialize<Settings>(JsonSerializer.Serialize(this))!;
+    // Resolved from a reviewed activation or a verified installation. Never accept
+    // an executable override from an imported settings file.
+    [System.Text.Json.Serialization.JsonIgnore] public string? LauncherNode { get; set; }
+    public Settings Snapshot()
+    {
+        var copy=JsonSerializer.Deserialize<Settings>(JsonSerializer.Serialize(this))!;
+        copy.LauncherNode=LauncherNode;
+        return copy;
+    }
     public static Settings Load()
     {
         return new SettingsStore(LocalData.Root).Load();

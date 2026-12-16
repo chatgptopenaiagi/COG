@@ -20,6 +20,18 @@ internal static class HostTests
             exit /b 0
             """.ReplaceLineEndings("\r\n"));
         Environment.SetEnvironmentVariable("COG_TEST_INHERIT","inherited");
+        string? term=Environment.GetEnvironmentVariable("TERM");
+        try
+        {
+            Environment.SetEnvironmentVariable("TERM","dumb");
+            var terminal=Processes.Invocation(s,true,HostMode.Automatic);
+            check("New console ignores a non-interactive parent TERM and previews the child-only change",
+                !terminal.Environment.ContainsKey("TERM") && Processes.Preview(terminal).Contains("Remove('TERM')") &&
+                Processes.Invocation(s,false,HostMode.Automatic).Environment["TERM"]=="dumb" && Environment.GetEnvironmentVariable("TERM")=="dumb");
+            Environment.SetEnvironmentVariable("TERM","xterm-256color");
+            check("An interactive parent TERM is retained",Processes.Invocation(s,true,HostMode.Automatic).Environment["TERM"]=="xterm-256color");
+        }
+        finally{Environment.SetEnvironmentVariable("TERM",term);}
         foreach(var mode in Enum.GetValues<HostMode>())
         {
             if(mode==HostMode.WindowsTerminal && Discovery.TerminalPath()==null)continue;

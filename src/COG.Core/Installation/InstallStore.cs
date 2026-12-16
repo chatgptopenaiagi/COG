@@ -9,6 +9,7 @@ public sealed record InstallReceipt(Guid Key,ToolId Id,string Version,string Dir
     string Architecture,ToolId[] Dependencies,string[] Capabilities,string? ExternalCodex=null,string? BundledCodex=null)
 {
     public string FullName => InstallFiles.Child(Directory,Entry);
+    public Dictionary<string,string> Companions {get;init;}=[];
     public override string ToString()=>$"{Id.Label()} {Version}  ·  {VerifiedAt.ToLocalTime():g}";
 }
 public sealed class InstallIndex
@@ -20,6 +21,7 @@ public sealed class InstallIndex
     public List<InstallReceipt> Versions {get;init;}=[];
     public Dictionary<ToolId,Guid> Active {get;init;}=[];
     public Dictionary<ToolId,string> External {get;init;}=[];
+    public Dictionary<string,string> Reviewed {get;init;}=[];
     public Dictionary<ToolId,string> Pins {get;init;}=[];
     public Dictionary<ToolId,string> Ignored {get;init;}=[];
     public Dictionary<ToolId,string> Available {get;init;}=[];
@@ -39,6 +41,8 @@ public sealed class InstallIndex
     {
         if(External.TryGetValue(id,out var path))return path;
         if(Selected(id) is {} receipt)return receipt.FullName;
+        if(id==ToolId.Cargo && Selected(ToolId.Rust) is {} rust)
+            return Path.Combine(Path.GetDirectoryName(rust.FullName)!,"cargo.exe");
         if(id==ToolId.Npx && Selected(ToolId.Npm) is {} npm)
             return Path.Combine(Path.GetDirectoryName(npm.FullName)!,"npx.cmd");
         if(id is ToolId.Npm or ToolId.Npx && Selected(ToolId.Node) is {} node)
@@ -130,6 +134,7 @@ public sealed class InstallStore
     public void Change(Action<InstallIndex> edit)
     {
         using var guard=Acquire();
+        if(Pending()!=null)throw new InvalidOperationException("Review the interrupted operation before changing installation settings.");
         var index=Load();edit(index);Save(index);
     }
     public PendingInstall? Pending()=>Read<PendingInstall?>(Journal,()=>null);

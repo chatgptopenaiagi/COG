@@ -25,11 +25,20 @@ internal static class Program
             installedRoot = Path.GetFullPath(args[1]);
             AssemblyLoadContext.Default.Resolving += (_, name) =>
             {
+                if(name.Name is not ("COG.Core" or "COG"))return null;
                 string candidate = Path.Combine(installedRoot, name.Name + ".dll");
                 return File.Exists(candidate) ? AssemblyLoadContext.Default.LoadFromAssemblyPath(candidate) : null;
             };
             args = [args[2]];
         }
+        return StartTests(args);
+    }
+
+    // Keep references to COG out of the entry point. The JIT resolves them
+    // before executing Main, earlier than the installed-assembly handler.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static int StartTests(string[] args)
+    {
         bool mainOnly=args.Contains("--window-only");
         string report = Path.GetFullPath(args.FirstOrDefault() ?? "ui-tests.json");
         string root = Path.Combine(Path.GetTempPath(), "COG-ui-tests-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
@@ -92,7 +101,8 @@ internal static class Program
             using var login = new LoginCoordinator();
             string? localClipboard=null;
             var clipboard=new TemporaryCodeClipboard(()=>localClipboard,text=>localClipboard=text,()=>localClipboard=null);
-            var window = new DeviceLoginWindow(settings, login, fileCredentials: true,codeClipboard:clipboard);
+            var window = new DeviceLoginWindow(settings, login, fileCredentials: true,codeClipboard:clipboard,
+                viewerExecutable:Path.Combine(installedRoot??AppContext.BaseDirectory,"COG.exe"));
             window.Title="COG test • synthetic device code • no sign-in";
             window.ShowActivated=false;
             window.ShowInTaskbar=false;

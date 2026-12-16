@@ -11,6 +11,29 @@ public partial class MainWindow
     private RecoveryPlan? recoveryPlan;
     private RestorePreview? preview;
     private bool saving;
+    private async void ShowRuntimeNotices(object sender,RoutedEventArgs e)
+    {
+        if(NoticeText.Text.Length!=0)return;
+        try
+        {
+            NoticeText.Text=await Task.Run(()=>
+            {
+                using var payload=typeof(MainWindow).Assembly.GetManifestResourceStream("Cog.RuntimeNotices");
+                if(payload!=null)return new StreamReader(payload).ReadToEnd();
+                var sections=new List<string>();
+                foreach(string framework in new[]{"Microsoft.NETCore.App","Microsoft.WindowsDesktop.App","BouncyCastle.Cryptography"})
+                    foreach(string suffix in new[]{"LICENSE","THIRD-PARTY-NOTICES"})
+                    {
+                        string file=Path.Combine(AppContext.BaseDirectory,framework+"."+suffix+".txt");
+                        if(File.Exists(file) && new FileInfo(file).Length<=4*1024*1024)
+                            sections.Add(framework+"\n"+File.ReadAllText(file));
+                    }
+                return sections.Count==0?"This build uses a separately installed .NET runtime. See the runtime license and notices in that installation.":
+                    string.Join("\n\n",sections);
+            });
+        }
+        catch{NoticeText.Text="Runtime notices could not be opened. See the release documentation.";}
+    }
     private void ChooseToolClick(object sender,RoutedEventArgs e)
     {
         bool codex=((Button)sender).Tag.ToString()=="Codex";

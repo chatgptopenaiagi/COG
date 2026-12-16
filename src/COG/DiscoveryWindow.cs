@@ -35,8 +35,8 @@ public partial class MainWindow
         {
             (string name,string? path)=key switch
             {
-                Instrument.Git=>("Git",InstallStore.Preferred(ToolId.Git)??Discovery.OnPath("git.exe").FirstOrDefault()),
-                Instrument.GitHub=>("GitHub CLI",InstallStore.Preferred(ToolId.GitHub)??Discovery.OnPath("gh.exe").FirstOrDefault()),
+                Instrument.Git=>("Git",LauncherIdentity.Known(ToolId.Git)),
+                Instrument.GitHub=>("GitHub CLI",LauncherIdentity.Known(ToolId.GitHub)),
                 Instrument.Node=>("Node.js",Discovery.NodePath()),
                 Instrument.Npm=>("NPM",Discovery.NpmPath()),
                 _=>throw new ArgumentException()

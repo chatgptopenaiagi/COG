@@ -84,7 +84,8 @@ public partial class InstallationCenter
             {
                 var channel=id==ToolId.Codex && state.Selected(id)?.Package==ReleaseCatalog.Cli?SourceKind.Npm:
                     id.PackageId()!=null && source==SourceKind.WinGet || id==ToolId.Codex?source:SourceKind.Native;
-                var item=await Task.Run(()=>catalog.Resolve(id,"",channel,false,token),token);
+                string line=channel==SourceKind.Native?ReleaseCatalog.UpdateLine(id,current.Version):"";
+                var item=await Task.Run(()=>catalog.Resolve(id,line,channel,false,token),token);
                 bool newer=Tools.Newer(item.Version,current.Version);
                 bool ignored=state.Ignored.GetValueOrDefault(id)==item.Version;
                 bool pinned=state.Pins.ContainsKey(id);
@@ -95,7 +96,7 @@ public partial class InstallationCenter
                 report.AppendLine($"  {(item.SizeKnown?EngineeringTable.Bytes(item.KnownBytes):"Size unavailable")}   •   "+
                     (ignored?"Ignored":pinned?"Pinned":!compatible?"Node.js change needed":newer?"Newer release • validate before use":current.Working?"Current or newer":"Not installed")+
                     (state.Selected(id)!=null?"   •   prior version retained on update":"")+
-                    (item.Format is PackageFormat.WinGet or PackageFormat.Setup?"   •   installer may require restart":"   •   no Windows restart"));
+                    (item.Format is PackageFormat.WinGet or PackageFormat.Setup or PackageFormat.BuildTools?"   •   installer may require restart":"   •   no Windows restart"));
             }
             catch(OperationCanceledException){throw;}
             catch(Exception ex){report.AppendLine(id.Label()+"   •   "+SetupMessages.Describe(ex));}
@@ -131,9 +132,10 @@ public partial class InstallationCenter
         if(!Host.Ask("Run a version check on this program and use it in COG if verified?\n\n"+path))return;
         await Run(async token=>
         {
+            string hash=await Task.Run(()=>LauncherIdentity.Digest(path),token);
             var result=await Task.Run(()=>SetupInspection.Probe(id,path,Ownership.UserManaged,token),token);
             if(!result.Working){Say(result.Detail,true);return;}
-            await Task.Run(()=>store.Change(s=>{s.Active.Remove(id);s.External[id]=path;}),token);
+            await Task.Run(()=>store.Change(s=>LauncherIdentity.ReviewFile(s,id,path,hash,true)),token);
             await Host.InstallationChanged([id]);
             await Scan([id],false,token);
             Say(id.Label()+" "+result.Version+" selected.");
@@ -171,7 +173,7 @@ public partial class InstallationCenter
     }
     async void RecoverClick(object sender,RoutedEventArgs e)
     {
-        if(!Host.Ask("Review the last installation and discard only its incomplete, unactivated staging files?"))return;
+        if(!Host.Ask("Recover the interrupted operation? COG rolls back pending changes or completes an already committed removal. Changed files are retained for review."))return;
         await Run(async token=>
         {
             string message=await Task.Run(()=>new InstallEngine(store,transport).Recover(),token);

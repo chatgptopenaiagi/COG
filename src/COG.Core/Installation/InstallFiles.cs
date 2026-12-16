@@ -63,8 +63,16 @@ public static class InstallFiles
             !Guid.TryParseExact(Path.GetFileName(path),"N",out _))throw new InvalidOperationException("The selected directory is not a COG-owned version.");
         if(!Directory.Exists(path))return;
         DirectorySafe(parent);
-        foreach(var file in Contents(path)) { } // Reject links before removing anything.
+        // A probe might have left a live SQLite journal in an isolated home.
+        // Leave the entire folder in place rather than unlinking that journal.
+        foreach(var file in Contents(path))CheckPayloadFile(file);
         Directory.Delete(path,true);
+    }
+    static void CheckPayloadFile(string path)
+    {
+        if(path.EndsWith("-wal",StringComparison.OrdinalIgnoreCase) || path.EndsWith("-shm",StringComparison.OrdinalIgnoreCase) ||
+           Discovery.Paths.Equals(Path.GetFileName(path),"auth.json"))
+            throw new InvalidDataException("Protected session or authentication state found. This directory was retained.");
     }
     public static async Task<string> Hash(string path,CancellationToken cancel)
     {
@@ -77,6 +85,7 @@ public static class InstallFiles
         foreach(var path in Contents(folder).Order(StringComparer.Ordinal))
         {
             cancel.ThrowIfCancellationRequested();
+            CheckPayloadFile(path);
             hash.AppendData(Encoding.UTF8.GetBytes(Path.GetRelativePath(folder,path)+"\0"));
             await using var file=File.OpenRead(path);
             hash.AppendData(await SHA256.HashDataAsync(file,cancel));
@@ -197,7 +206,14 @@ internal static class WindowsTrust
             var cert=signer==IntPtr.Zero?IntPtr.Zero:WTHelperGetProvCertFromChain(signer,0);
             if(cert==IntPtr.Zero)throw new InvalidDataException("A verified signer is required.");
             using var certificate=new X509Certificate2(Marshal.PtrToStructure<ProviderCert>(cert).Certificate);
-            if(!publishers.Contains(certificate.GetNameInfo(X509NameType.SimpleName,false),StringComparer.OrdinalIgnoreCase))
+            string publisher=certificate.GetNameInfo(X509NameType.SimpleName,false);
+            // Microsoft's .NET apphost certificate uses a product CN. Match
+            // its organization by the X.500 OID, never by a subject substring.
+            if(publisher==".NET" && !certificate.SubjectName.EnumerateRelativeDistinguishedNames().Any(r=>
+                !r.HasMultipleElements && r.GetSingleElementType().Value=="2.5.4.10" &&
+                r.GetSingleElementValue()=="Microsoft Corporation"))
+                throw new InvalidDataException("This .NET publisher could not be tied to Microsoft.");
+            if(!publishers.Contains(publisher,StringComparer.OrdinalIgnoreCase))
                 throw new InvalidDataException("The verified publisher does not match the selected product.");
         }
         finally

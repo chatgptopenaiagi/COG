@@ -10,7 +10,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using System.Reflection;
 
-internal static class GuardianUiTests
+internal static partial class GuardianUiTests
 {
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls,string title);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint process);
@@ -54,13 +54,7 @@ internal static class GuardianUiTests
             recent.ItemsSource=new[]{"Orion","Atlas Reader","Field Notes"}.Select((name,i)=>new
                 {Name=name,Directory=@"C:\Projects\"+name,When=DateTime.Today.AddDays(-i).ToString("MMM d")}).ToArray();
             empty.Visibility=Visibility.Collapsed;
-            window.UpdateLayout();
-            var surface=(FrameworkElement)window.Content;
-            var image=new RenderTargetBitmap((int)surface.ActualWidth,(int)surface.ActualHeight,96,96,PixelFormats.Pbgra32);
-            image.Render(surface);
-            var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(image));
-            Directory.CreateDirectory(folder);
-            using var output=File.Create(Path.Combine(folder,"home.png"));png.Save(output);
+            RenderCurrent(window,folder,"home");
         }
         finally{picker.Text=original;recent.ItemsSource=previous;empty.Visibility=Visibility.Visible;}
     }
@@ -191,6 +185,7 @@ internal static class GuardianUiTests
             Invoke("RetryClick");
             await Until(()=>States()[Instrument.Codex].State==InstrumentState.AVAILABLE && Done());
             check("Codex-only retry completes independently",States()[Instrument.Capabilities].State==InstrumentState.AVAILABLE);
+            await DevelopmentChecks(window,profile,folder,()=>beats,check);
             window.Width=870;window.Height=610;window.UpdateLayout();
             check("Compact window retains navigation and scrolling",Nav().ActualHeight>100 && Find<ScrollViewer>("PageScroll").ScrollableHeight>0);
             check("Project and mode controls have keyboard access",AutomationProperties.GetName(Find<TextBox>("WorkingPath"))=="Project folder" && Find<RadioButton>("Expert").Focusable);

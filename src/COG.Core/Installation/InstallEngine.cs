@@ -29,6 +29,8 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
     public static bool InUse(InstallReceipt receipt)
     {
         var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase){Path.GetFileNameWithoutExtension(receipt.FullName)};
+        foreach(string companion in receipt.Companions.Keys.Where(n=>n.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)))
+            names.Add(Path.GetFileNameWithoutExtension(companion));
         if(receipt.Id is ToolId.Codex or ToolId.Acp or ToolId.Node or ToolId.Npm)
             names.UnionWith(["codex","codex-code-mode-host","codex-exec-server","codex-windows-sandbox-service","node","codex-acp"]);
         foreach(string name in names)
@@ -41,9 +43,39 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
                 catch(System.ComponentModel.Win32Exception){if(name=="codex")return true;}
         return false;
     }
-    static void CheckActive(InstallIndex index,ToolId id)
+    // A package can be running through a separate Node.js, JVM or shell.
+    // Evaluate the directory match inside the read-only Windows query. No
+    // process arguments are returned, recorded, or interpolated as code.
+    const string InterpreterCheck="""
+        $ErrorActionPreference='Stop'
+        try {
+            $root=$env:COG_CHECK_ROOT
+            $filter="Name='node.exe' OR Name='node64.exe' OR Name='java.exe' OR Name='javaw.exe' OR Name='dart.exe' OR Name='cmd.exe' OR Name='pwsh.exe' OR Name='powershell.exe'"
+            foreach ($hostProcess in (Get-CimInstance -ClassName Win32_Process -Filter $filter -Property ProcessId,CommandLine)) {
+                if ($hostProcess.ProcessId -eq $PID -or !$hostProcess.CommandLine) {continue}
+                if ($hostProcess.CommandLine.Replace('/','\').IndexOf($root,[StringComparison]::OrdinalIgnoreCase) -ge 0) {exit 17}
+            }
+            exit 0
+        } catch {exit 18}
+        """;
+    public static async Task<bool> IsRunning(InstallReceipt receipt,CancellationToken cancel)
     {
-        if(index.Selected(id) is {} prior && InUse(prior))
+        cancel.ThrowIfCancellationRequested();
+        if(InUse(receipt))return true;
+        if(receipt.FullName.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))return false;
+        var probe=Processes.StartInfo(Processes.WindowsPowerShell,"-NoLogo","-NoProfile","-NonInteractive","-Command",InterpreterCheck);
+        ToolActivation.Minimal(probe);
+        probe.WorkingDirectory=Environment.SystemDirectory;
+        probe.Environment["COG_CHECK_ROOT"]=Path.TrimEndingDirectorySeparator(receipt.Directory)+"\\";
+        var result=await Processes.Run(probe,15,cancel,1024,false);
+        cancel.ThrowIfCancellationRequested();
+        if(result.TimedOut || result.ExitCode is not (0 or 17))
+            throw new InvalidOperationException("Windows could not confirm whether the script package is running. Close its sessions and retry.");
+        return result.ExitCode==17;
+    }
+    static async Task CheckActive(InstallIndex index,ToolId id,CancellationToken cancel)
+    {
+        if(index.Selected(id) is {} prior && await IsRunning(prior,cancel))
             throw new InvalidOperationException("The selected version is in use. Keep working and retry after that session ends.");
     }
     public async Task<InstallOutcome> Execute(InstallPlan plan,IProgress<InstallProgress>? progress,CancellationToken cancel)
@@ -70,7 +102,7 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
             var start=DateTimeOffset.UtcNow;
             var transaction=new PendingInstall(Guid.NewGuid(),start,plan.Request.Action,id,InstallStage.Planning,key,
                 entry.Current.Version,release.Version,release.Source,entry.Current.Path,index.Selected(id)?.TreeHash,index.Location,
-                index.Revision,release.Format is PackageFormat.WinGet or PackageFormat.Setup);
+                index.Revision,release.Format is PackageFormat.WinGet or PackageFormat.Setup or PackageFormat.BuildTools);
             string stage=InstallStore.StagePath(index.Location,key);
             string folder=InstallStore.VersionPath(index.Location,id,key);
             string evidence=string.Join(", ",release.Files.Select(f=>f.Proof).Distinct());
@@ -85,7 +117,7 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
             {
                 At(InstallStage.Discovery,"Checking installation ownership and active processes");
                 cancel.ThrowIfCancellationRequested();
-                CheckActive(index,id);
+                await CheckActive(index,id,cancel);
                 At(InstallStage.Planning,"Preparing "+id.Label()+" "+release.Version);
                 if(release.Format==PackageFormat.WinGet)
                 {
@@ -93,12 +125,27 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
                         throw new InvalidOperationException("A Codex session is active. The external update has been deferred.");
                     At(InstallStage.Installing,"WinGet manages download, verification and installation. Finish any Windows prompts.");
                     externalStarted=true;
-                    await External(entry,index,cancel);
+                    int exit=await WindowsPackages.Run(entry,entry.Current.Working,cancel);
+                    if(exit!=0)throw new InstallFailure("The package manager did not finish. Check its window or Installed apps.",exit);
                     At(InstallStage.Validating,"Checking package registration and runtime");
                     evidence="WinGet package verification + local registration";
                     if(!await WindowsPackages.Registered(release,cancel))
                         throw new InstallFailure("WinGet did not confirm the requested version. Verify it in Installed apps.",-1);
                     await VerifyExternal(id,cancel);
+                    committed=true;
+                }
+                else if(release.Format==PackageFormat.BuildTools)
+                {
+                    if(release.Files.Length>0)At(InstallStage.Downloading,"Downloading the Microsoft Build Tools bootstrapper");
+                    string? package=release.Files.Length==0?null:await transport.Download(id,release.Files.Single(),store.Cache,progress,cancel);
+                    evidence="Microsoft Authenticode, registered Visual Studio instance, MSBuild, MSVC and SDK checks";
+                    At(InstallStage.Verifying,evidence);
+                    await VisualStudioPackages.Install(entry,package,store.Cache,()=>
+                    {
+                        At(InstallStage.Installing,"Review and complete Visual Studio Installer. Recovery is controlled by Microsoft.");
+                        externalStarted=true;
+                    },cancel);
+                    At(InstallStage.Validating,"Visual Studio and the C++ workload were detected. Use the Test Lab to compile.");
                     committed=true;
                 }
                 else
@@ -128,14 +175,18 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
                     Directory.Move(stage,folder);
                     At(InstallStage.Configuring,"Selecting the private entry point for validation");
                     string program=InstallFiles.Child(folder,relative);
+                    if(id==ToolId.Python)await RuntimeInstaller.ConfigurePython(program,cancel);
                     At(InstallStage.Validating,"Running the selected runtime in an isolated environment");
-                    var caps=await RuntimeInstaller.Verify(id,program,release.Version,index,cli,cancel);
+                    var caps=await RuntimeInstaller.Verify(id,program,release.Version,index,cli,cancel,
+                        option=>At(InstallStage.Validating,"First Codex "+option+" check timed out. Retrying once with a 60-second limit."));
                     var receipt=new InstallReceipt(key,id,release.Version,folder,relative,release.Source,release.PackageId,
                         evidence,await InstallFiles.Hash(program,cancel),await InstallFiles.Fingerprint(folder,cancel),
-                        DateTimeOffset.UtcNow,Tools.Platform,entry.Dependencies,caps,cli,cli==null?release.SuppliedCodex:null);
+                        DateTimeOffset.UtcNow,Tools.Platform,entry.Dependencies,caps,cli,cli==null?release.SuppliedCodex:null)
+                        {Companions=await RuntimeInstaller.Companions(id,folder,program,cancel)};
                     cancel.ThrowIfCancellationRequested();
                     At(InstallStage.Activating,"Rechecking running programs before switching the active version");
-                    CheckActive(index,id);
+                    await CheckActive(index,id,cancel);
+                    cancel.ThrowIfCancellationRequested();
                     index.Activate(receipt);
                     store.Save(index);
                     committed=true;
@@ -147,7 +198,8 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
             catch(Exception e)
             {
                 var status=cancel.IsCancellationRequested?InstallStage.Cancelled:InstallStage.Failed;
-                string note=SetupMessages.Describe(e);
+                var failedAt=transaction.Stage;
+                string note=failedAt+"  •  "+SetupMessages.Describe(e);
                 try
                 {
                     if(externalStarted || committed)
@@ -163,7 +215,7 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
                         note+=" The previous selection was preserved.";
                     }
                     Finish(transaction,status,evidence,(e as InstallFailure)?.ExitCode,
-                        status==InstallStage.RecoveryRequired?"Review the installed version.":"Retry or resume the verified download.",committed);
+                        status==InstallStage.RecoveryRequired?"Review the installed version.":$"{failedAt} ({e.GetType().Name}). Retry or resume the verified download.",committed);
                 }
                 catch
                 {
@@ -177,27 +229,10 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
         }
         return new(InstallStage.Completed,$"Verified {completed} component(s). You can sign in or choose a project.",completed);
     }
-    static async Task External(PlanEntry entry,InstallIndex index,CancellationToken cancel)
-    {
-        int exit=await WindowsPackages.Run(entry,entry.Current.Working,cancel);
-        if(exit!=0)throw new InstallFailure("The package manager did not finish. Check its window or Installed apps.",exit);
-        if(entry.Id!=ToolId.Android)return;
-        var cli=SetupInspection.FindSystem(ToolId.Android)??throw new InvalidOperationException("Android CLI is unavailable after setup.");
-        string location=Environment.GetEnvironmentVariable("ANDROID_HOME")??Path.Combine(index.Location,"AndroidSDK");
-        if(!Path.IsPathFullyQualified(location))throw new InvalidOperationException("Check the selected Android SDK folder.");
-        foreach(var component in new[]{"cmdline-tools;latest","platform-tools"})
-        {
-            var info=Processes.StartInfo(cli,"--sdk="+location,"sdk","install","--no-downgrade",component);
-            if(index.Executable(ToolId.Java) is {} java)info.Environment["JAVA_HOME"]=Path.GetDirectoryName(Path.GetDirectoryName(java)!);
-            int status=await WindowsPackages.Handoff(info,cancel);
-            if(status!=0)throw new InstallFailure("The Android SDK manager could not verify "+component+".",status);
-        }
-        if(!File.Exists(Path.Combine(location,"cmdline-tools","latest","bin","sdkmanager.bat")) ||
-            !File.Exists(Path.Combine(location,"platform-tools","adb.exe")))throw new InvalidDataException("Required Android SDK components remain missing.");
-    }
+
     static async Task VerifyExternal(ToolId id,CancellationToken token)
     {
-        var path=SetupInspection.FindSystem(id);
+        var path=LauncherIdentity.Known(id);
         if(path==null)throw new InvalidOperationException("The package was registered but its launcher has not been found. Refresh after setup.");
         var status=await SetupInspection.Probe(id,path,Ownership.PackageManager,token);
         if(!status.Working)throw new InvalidOperationException("The installer ran but runtime validation was unsuccessful. Review the selected version.");
@@ -218,11 +253,13 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
         using var guard=store.Acquire();
         if(store.Pending() is not {} item)return "No interrupted installation.";
         var index=store.Load();
-        bool committed=index.Versions.Any(r=>r.Key==item.Key);
+        if(item.Action==PlanAction.Remove)return RecoverRemoval(item,index);
+        bool committed=index.Active.GetValueOrDefault(item.Id)==item.Key;
         if(!committed && !item.External && item.Action is PlanAction.Install or PlanAction.Update or PlanAction.Repair)Discard(item);
         var status=committed?InstallStage.Completed:item.External?InstallStage.RecoveryRequired:InstallStage.RolledBack;
         string action=committed?"Activation was committed. Verify the selected runtime.":item.External?
             "Review the external installer in Windows. COG has not reverted a system change.":
+            item.Action==PlanAction.Restore?"The previous active version was preserved. Retry the restore.":
             "Discarded the unactivated version. Earlier installations were preserved. Retry to resume cached downloads.";
         Finish(item,status,"Recovered transaction",null,action,committed);
         return action;
@@ -237,19 +274,51 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
     public async Task Restore(Guid key,CancellationToken token)
     {
         using var guard=store.Acquire();
+        if(store.Pending()!=null)throw new InvalidOperationException("Review the interrupted operation before changing versions.");
         var index=store.Load();
         var prior=index.Versions.Single(r=>r.Key==key);
         var current=index.Selected(prior.Id);
         var now=DateTimeOffset.UtcNow;
         await VerifyReceipt(prior,index,token);
-        CheckActive(index,prior.Id);token.ThrowIfCancellationRequested();
+        await CheckActive(index,prior.Id,token);token.ThrowIfCancellationRequested();
+        var item=new PendingInstall(Guid.NewGuid(),now,PlanAction.Restore,prior.Id,InstallStage.Activating,key,
+            current?.Version??"",prior.Version,prior.Publisher,current?.FullName,current?.TreeHash,index.Location,index.Revision);
+        store.Record(item);
         index.Activate(prior);store.Save(index);
-        store.Append(new(Guid.NewGuid(),now,prior.Id,PlanAction.Restore,current?.Version??"",prior.Version,prior.Version,prior.Publisher,
-            "Receipt SHA-256 + runtime",Math.Round((DateTimeOffset.UtcNow-now).TotalSeconds,2),0,InstallStage.RolledBack,"Previous selection retained."));
+        Finish(item,InstallStage.RolledBack,"Receipt SHA-256 + runtime",0,"Previous selection retained.",true);
+    }
+    static string Retired(PendingInstall item)=>Path.Combine(item.RuntimeRoot,"retired",item.Operation.ToString("N"));
+    string RecoverRemoval(PendingInstall item,InstallIndex index)
+    {
+        string folder=InstallStore.VersionPath(item.RuntimeRoot,item.Id,item.Key),retired=Retired(item);
+        bool committed=!index.Versions.Any(r=>r.Key==item.Key);
+        if(Directory.Exists(retired))
+        {
+            InstallFiles.DirectorySafe(retired);
+            if(!committed)
+            {
+                if(Directory.Exists(folder) || !index.Versions.Any(r=>r.Key==item.Key && Discovery.Paths.Equals(r.Directory,folder)))
+                    throw new InvalidOperationException("The private location changed during removal. Preserve both folders and inspect the installation records.");
+                InstallFiles.DirectorySafe(Path.GetDirectoryName(folder)!);
+                Directory.Move(retired,folder);
+            }
+            else if(InstallFiles.Fingerprint(retired,CancellationToken.None).GetAwaiter().GetResult()==item.PreviousFingerprint)
+                InstallFiles.DeleteOwned(Path.GetDirectoryName(retired)!,retired);
+            else
+            {
+                const string warning="Removal was committed. Changed or partially removed files were kept in the retired folder for manual review.";
+                Finish(item,InstallStage.RecoveryRequired,"Receipt SHA-256",null,warning,true);
+                return warning;
+            }
+        }
+        string message=committed?"Finished removing the selected private version.":"Removal rolled back. The previous installation record is still active.";
+        Finish(item,committed?InstallStage.Completed:InstallStage.RolledBack,"Receipt SHA-256",null,message,committed);
+        return message;
     }
     public async Task Remove(Guid key,CancellationToken token)
     {
         using var guard=store.Acquire();
+        if(store.Pending()!=null)throw new InvalidOperationException("Review the interrupted operation before removing a version.");
         var index=store.Load();
         var old=index.Versions.Single(r=>r.Key==key);
         var now=DateTimeOffset.UtcNow;
@@ -260,13 +329,25 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
             throw new InvalidOperationException("This version is referenced by a dependency or PATH entry. Change that selection first.");
         if(Directory.Exists(old.Directory) && old.TreeHash!=await InstallFiles.Fingerprint(old.Directory,token))
             throw new InvalidOperationException("The private folder contains changes. Removal stopped to preserve those files.");
-        if(InUse(old))throw new InvalidOperationException("This version is in use. Close its sessions before removing it.");
+        if(await IsRunning(old,token))throw new InvalidOperationException("This version is in use. Close its sessions before removing it.");
         token.ThrowIfCancellationRequested();
-        InstallFiles.DeleteOwned(InstallStore.ReceiptPath(old),old.Directory);
+        string runtimeRoot=Path.GetDirectoryName(InstallStore.ReceiptPath(old))!;
+        var item=new PendingInstall(Guid.NewGuid(),now,PlanAction.Remove,old.Id,InstallStage.Installing,key,
+            old.Version,"",old.Publisher,old.FullName,old.TreeHash,runtimeRoot,index.Revision);
+        string retired=Retired(item);
+        InstallFiles.DirectorySafe(Path.GetDirectoryName(retired)!);
+        if(Directory.Exists(retired))throw new InvalidOperationException("The temporary removal folder is occupied.");
+        if(Directory.Exists(old.Directory))InstallFiles.DirectorySafe(old.Directory);
+        store.Record(item);
+        // The atomic inventory write is the commit point. Recovery before it
+        // puts back the same directory, even when it contains a later edit.
+        if(Directory.Exists(old.Directory))Directory.Move(old.Directory,retired);
         index.Versions.RemoveAll(r=>r.Key==key);
         if(index.Active.GetValueOrDefault(old.Id)==key)index.Active.Remove(old.Id);
         store.Save(index);
-        store.Append(new(Guid.NewGuid(),now,old.Id,PlanAction.Remove,old.Version,"","",old.Publisher,"Receipt SHA-256",
-            Math.Round((DateTimeOffset.UtcNow-now).TotalSeconds,2),0,InstallStage.Completed,"Reinstall the published version to recover."));
+        if(Directory.Exists(retired) && old.TreeHash!=await InstallFiles.Fingerprint(retired,CancellationToken.None))
+            throw new InvalidOperationException("The removed package changed during the operation. COG preserved it for recovery.");
+        InstallFiles.DeleteOwned(Path.GetDirectoryName(retired)!,retired);
+        Finish(item,InstallStage.Completed,"Receipt SHA-256",0,"Reinstall the published version to recover.",true);
     }
 }

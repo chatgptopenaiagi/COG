@@ -22,6 +22,14 @@ public partial class InstallationCenter : UserControl
     bool wizard,expert;
     MainWindow Host=>(MainWindow)Window.GetWindow(this);
     public bool Busy=>active!=null;
+    public async Task GoalUpdates(ToolId[] ids)
+    {
+        if(Busy){Say("Finish the current operation before checking for updates.");return;}
+        foreach(var entry in choices)entry.Value.IsChecked=ids.Contains(entry.Key);
+        CustomPanel.Visibility=Visibility.Visible;
+        await CheckUpdates(false);
+        UpdatesText.BringIntoView();
+    }
     public void Stop()=>active?.Cancel();
     ToolId Selected=>VersionTool.SelectedItem is Choice item?item.Id:ToolId.Codex;
     ToolId[] Selection=>choices.Where(p=>p.Value.IsChecked==true).Select(p=>p.Key).ToArray();
@@ -120,7 +128,8 @@ public partial class InstallationCenter : UserControl
         var machine=snapshot.Machine;
         var rows=snapshot.Tools.Values.OrderBy(r=>r.Id).Select(r=>new Row(r.Id,r.Name,
             r.Version==""?"—":r.Version,r.OwnershipText,r.Status.ToString(),
-            (Brush)FindResource(r.Working?"Accent":r.Status==Health.Missing?"Muted":"Warn"))).ToArray();
+            (Brush)FindResource(r.Working?"Passed":r.Status is Health.Missing or Health.Untested?"Muted":
+                r.Status==Health.Damaged?"Failed":"Warn"))).ToArray();
         Overview.ItemsSource=rows;
         MachineText.Text=(LocalData.PrivateTools?"Private tool selection   •   ":"")+$"{machine.Windows}   •   {machine.Architecture}   •   {EngineeringTable.Bytes(machine.FreeBytes)} free   •   "+
             (machine.Elevated?"Elevated":"Standard access")+"\n"+machine.Network+(machine.Proxy?"   •   Proxy configured":"")+
@@ -242,7 +251,9 @@ public partial class InstallationCenter : UserControl
     });
     async void ApproveClick(object sender,RoutedEventArgs e)
     {
-        if(plan is not {Allowed:true} accepted)return;
+        if(Busy || plan is not {Allowed:true} accepted)return;
+        if(Host.DevelopmentBusy){Say("Wait for the development checks to finish or cancel them before installing.",true);return;}
+        bool completed=false;
         await Run(async token=>
         {
             Discard();Host.TopOfPage();
@@ -259,7 +270,9 @@ public partial class InstallationCenter : UserControl
                 await Host.InstallationChanged(accepted.Changes.Take(outcome.Completed).Select(s=>s.Id));
             }
             await Scan(accepted.Entries.Select(s=>s.Id),false,Host.ClosingToken);
-            Say(outcome.Message,outcome.Status!=InstallStage.Completed);
+            completed=outcome.Status==InstallStage.Completed;
+            Say(outcome.Message,!completed);
         });
+        Host.FinishedSetup(completed);
     }
 }

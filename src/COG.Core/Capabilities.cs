@@ -59,9 +59,9 @@ public sealed class CapabilityEngine(string root)
             Choices(help,"--ask-for-approval",["on-request","never","untrusted","on-failure"]),
             flags.Contains("--config") && help.Contains("Deprecated. Override a legacy configuration key",StringComparison.OrdinalIgnoreCase) ? ["legacy-config"] : [],[]);
     }
-    public static string Identity(Installation install,string help)
+    public static string Identity(Installation install,string help,string? selectedNode=null)
     {
-        var input=new StringBuilder("COG3.3\n").AppendLine(install.Path).AppendLine(install.Version).AppendLine(help);
+        var input=new StringBuilder("COG3.4\n").AppendLine(install.Path).AppendLine(install.Version).AppendLine(help);
         void Stamp(string path)
         {
             var f=new FileInfo(path);
@@ -80,7 +80,7 @@ public sealed class CapabilityEngine(string root)
         {
             Stamp(install.Package);
             if(Discovery.Package(install.Package) is {} package) Stamp(package.Bin);
-            if(Discovery.NodePath() is {} node) Stamp(node);
+            if((selectedNode??Discovery.NodePath()) is {} node) Stamp(node);
         }
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input.ToString())));
     }
@@ -118,7 +118,7 @@ public sealed class CapabilityEngine(string root)
     public async Task<CapabilitySet> Inspect(Settings selected, Installation install,string help,bool force,CancellationToken token)
     {
         var probe=Discovery.ProbeSettings(selected,install.Path);
-        var identity=Identity(install,help);
+        var identity=Identity(install,help,selected.LauncherNode);
         if(!force && Cached(install,identity) is {} cached) return cached;
         var basic=Parse(install.Path,install.Version,identity,help);
         using var limit=new SemaphoreSlim(3);
@@ -157,9 +157,10 @@ public sealed class CapabilityEngine(string root)
             await SessionInventory.VerifyProtocol(probe,token));
         var v=Discovery.ParseVersion(install.Version);
         bool testedLegacy=v>=new Version(0,169,0) && v<=new Version(0,178,0);
+        string prompt=Subcommand("debug","prompt-input")?await Sub("debug","prompt-input"):"";
+        Add("prompt preview",prompt.Contains("[PROMPT]") && prompt.Contains("JSON"));
         Add("sandbox probe",testedLegacy && Offers("sandbox","--include-managed-config") && Offers("sandbox","--permission-profile") &&
-            Offers("sandbox","--cd") && basic.Option("--config") && Subcommand("debug","prompt-input") &&
-            Flags(await Sub("debug","prompt-input")).Contains("--config"));
+            Offers("sandbox","--cd") && basic.Option("--config") && Flags(prompt).Contains("--config"));
         foreach(var name in new[]{"resume","fork"})
         {
             Add(name+" id",Info(name).Contains("[SESSION_ID]"));

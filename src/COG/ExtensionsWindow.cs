@@ -25,7 +25,7 @@ public partial class MainWindow
         {
             var status=await Task.Run(()=>Github.Check(lifetime.Token));
             if(status.Authenticated){GithubText.Text="GitHub is already connected. Existing authentication was preserved.";return;}
-            var gh=Discovery.OnPath("gh.exe").FirstOrDefault();
+            var gh=await Task.Run(()=>LauncherIdentity.Known(ToolId.GitHub));
             if(gh==null || !Browser.CanStandardLogin(settings)){Error("GitHub web login requires GitHub CLI and a Windows default browser.");return;}
             if(!Confirm("Authorize GitHub CLI browser sign-in?\n\ngh auth login --hostname github.com --web\n\nComplete authorization in the visible terminal."))return;
             var info=Processes.StartInfo(gh,"auth","login","--hostname","github.com","--web");
@@ -40,7 +40,7 @@ public partial class MainWindow
     {
         string repo=RepoBox.Text.Trim();
         if(!Regex.IsMatch(repo,@"\A[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_.-]{1,100}\z")){Error("Enter a repository as owner/name.");return;}
-        var gh=Discovery.OnPath("gh.exe").FirstOrDefault();
+        var gh=await Task.Run(()=>LauncherIdentity.Known(ToolId.GitHub));
         if(gh==null){Error("GitHub CLI is not on PATH.");return;}
         RepositoryResult.Text="Checking GitHub…";
         try

@@ -18,7 +18,7 @@ public enum InstallStage
     Completed, Cancelled, Failed, PartiallyCompleted, RollingBack, RolledBack, RecoveryRequired
 }
 public enum SourceKind { Native, Npm, WinGet }
-public enum PackageFormat { Zip, TarGz, NpmTree, WinGet, Setup }
+public enum PackageFormat { Zip, TarGz, NpmTree, WinGet, Setup, Executable, RustComponents, BuildTools }
 public static class Tools
 {
     public static string Label(this ToolId id) => id switch
@@ -26,7 +26,7 @@ public static class Tools
         ToolId.Codex => "OpenAI Codex CLI", ToolId.Acp => "Codex ACP", ToolId.Node => "Node.js",
         ToolId.Npm => "npm", ToolId.Npx => "npx", ToolId.PowerShell => "PowerShell 7",
         ToolId.GitHub => "GitHub CLI", ToolId.BuildTools => "Visual Studio Build Tools",
-        ToolId.Android => "Android SDK tools", ToolId.Java=>"Java (JDK)", ToolId.Cog => "COG",
+        ToolId.Android => "Android CLI", ToolId.Java=>"Java (JDK)", ToolId.Cog => "COG",
         ToolId.DotNet=>".NET SDK",ToolId.Sqlite=>"SQLite",ToolId.Llvm=>"LLVM",
         _ => id.ToString()
     };
@@ -42,7 +42,7 @@ public static class Tools
         ToolId.Git=>"Git.Git", ToolId.GitHub=>"GitHub.cli", ToolId.Python=>"Python.Python.3.15",
         ToolId.BuildTools=>"Microsoft.VisualStudio.BuildTools",ToolId.CMake=>"Kitware.CMake",
         ToolId.Ninja=>"Ninja-build.Ninja", ToolId.Rust or ToolId.Cargo=>"Rustlang.Rustup",
-        ToolId.Java=>"EclipseAdoptium.Temurin.21.JDK",ToolId.Dart=>"Google.DartSDK",ToolId.Android=>"Google.AndroidCLI",
+        ToolId.Java=>"EclipseAdoptium.Temurin.21.JDK",ToolId.Dart=>"Google.DartSDK",
         ToolId.DotNet=>"Microsoft.DotNet.SDK.10",ToolId.Go=>"GoLang.Go",ToolId.Sqlite=>"SQLite.SQLite",
         ToolId.Ollama=>"Ollama.Ollama",ToolId.Llvm=>"LLVM.LLVM",_=>null
     };
@@ -113,12 +113,12 @@ public sealed record PackageRelease(ToolId Id,string Version,string Source,strin
     string? SuppliedCodex=null,string? LockJson=null,string? BundledNpm=null,string? BundledDart=null)
 {
     public long KnownBytes => Files.Sum(f=>f.Bytes??0);
-    public bool SizeKnown => Files.Length>0 && Files.All(f=>f.Bytes!=null);
+    public bool SizeKnown => Format!=PackageFormat.BuildTools && Files.Length>0 && Files.All(f=>f.Bytes!=null);
     public long SpaceEstimate => Files.Sum(f=>(f.Bytes??16_777_216L)+(f.Unpacked??4*(f.Bytes??16_777_216L)))+16_777_216L;
 }
 public sealed record InstallRequest(ToolId[] Selection,PlanAction Action=PlanAction.Install,
     IReadOnlyDictionary<ToolId,string>? Versions=null,bool Preview=false,SourceKind Source=SourceKind.Native,
-    bool ManagedOnly=false);
+    bool ManagedOnly=false,IReadOnlyDictionary<ToolId,string>? Constraints=null);
 public sealed record PlanEntry(ToolId Id,Requirement Role,ToolStatus Current,PackageRelease? Release,ToolId[] Dependencies,
     string Decision,string? ExternalCodex=null,bool Blocked=false)
 {
@@ -137,4 +137,6 @@ public sealed record InstallProgress(ToolId Id,InstallStage Stage,string Message
 public interface IReleaseSource
 {
     Task<PackageRelease> Resolve(ToolId id,string version,SourceKind source,bool preview,CancellationToken cancel);
+    Task<PackageRelease> ResolveRequirement(ToolId id,string version,SourceKind source,bool preview,
+        string? constraint,CancellationToken cancel)=>Resolve(id,version,source,preview,cancel);
 }

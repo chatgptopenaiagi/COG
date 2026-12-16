@@ -85,9 +85,12 @@ public sealed class GuardianEngine
             var s = new HealthSnapshot { PreviousStartupFailed = previousStartupFailed };
             s.Configuration = configuration.Observe(settings.CodexHome);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromSeconds(45));
+            InstallIndex? approvals;
+            try{approvals=new InstallStore(root).Load();}catch{approvals=new();}
+            if(!LauncherIdentity.CanProbe(ToolId.PowerShell,settings.PowerShellPath,approvals))settings.PowerShellPath="";
             var shell = await Discovery.ProbeShell(settings.PowerShellPath,deadline.Token);
             s.PowerShellValid=shell.Major>=7;
-            s.CodexAvailable=Discovery.ValidFile(settings.CodexPath);
+            s.CodexAvailable=LauncherIdentity.CanProbe(ToolId.Codex,settings.CodexPath,approvals);
             var codex=s.CodexAvailable ? await Processes.Run(Processes.Codex(Discovery.ProbeSettings(settings,settings.CodexPath),false,"--version"),5,deadline.Token) : new CommandResult(-1,"");
             s.CodexVersionValid=CapabilityEngine.VersionOf(codex)!=null;
             var paths=Discovery.OnPath("codex.exe").Concat(Discovery.OnPath("codex.cmd")).Concat(Discovery.OnPath("codex.ps1")).ToArray();
@@ -101,7 +104,7 @@ public sealed class GuardianEngine
             s.WorkspacePermission=observedPermission;
             var github=githubStatus??new GithubStatus("Not checked","Not checked","Not checked",false);
             s.GithubAuthenticated=github.Authenticated && github.GitVersion!="Missing";
-            string git = Discovery.OnPath("git.exe").FirstOrDefault() ?? "";
+            string git = LauncherIdentity.Known(ToolId.Git) ?? "";
             if (git.Length > 0 && Directory.Exists(settings.WorkingDirectory))
             {
                 async Task<bool> Configured(string key)

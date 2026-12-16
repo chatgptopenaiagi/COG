@@ -189,12 +189,22 @@ public sealed record GuardedText(string FileName,string Text,bool Exists,bool Bo
         var dir=Path.GetDirectoryName(FileName)!;
         if(!Directory.Exists(dir))Directory.CreateDirectory(dir);
         InstallFiles.NoLink(dir);
-        using var keep=Exists?new FileStream(FileName,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete):null;
         if(Read(FileName).Digest!=Digest)throw new InvalidOperationException("The file changed during preview. No changes were applied.");
         if(text==null){if(Exists)File.Delete(FileName);return;}
         if(Exists && text==Text)return;
         byte[] content=Bom?[..Encoding.UTF8.Preamble,..Utf8.GetBytes(text)]:Utf8.GetBytes(text);
-        if(Exists)LocalData.AtomicWrite(FileName,content);
+        if(Exists)
+        {
+            string staging=Path.Combine(dir,".cog-"+Guid.NewGuid().ToString("N")+".tmp");
+            try
+            {
+                using(var output=new FileStream(staging,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+                {output.Write(content);output.Flush(true);}
+                if(Read(FileName).Digest!=Digest)throw new InvalidOperationException("The file changed. Review the new preview.");
+                File.Replace(staging,FileName,null);
+            }
+            finally{if(File.Exists(staging))File.Delete(staging);}
+        }
         else {using var file=new FileStream(FileName,FileMode.CreateNew,FileAccess.Write,FileShare.None);file.Write(content);}
     }
 }

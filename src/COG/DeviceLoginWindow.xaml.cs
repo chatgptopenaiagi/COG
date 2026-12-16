@@ -13,6 +13,7 @@ public partial class DeviceLoginWindow : Window
     private readonly DispatcherTimer countdown = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer clipboardTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly TemporaryCodeClipboard clipboard;
+    private readonly string? viewerExecutable;
     private DeviceCodeTerminal? terminal;
     private DeviceLoginUpdate current = new(DeviceLoginState.Checking);
     private bool finished;
@@ -21,11 +22,14 @@ public partial class DeviceLoginWindow : Window
     public Task<DeviceLoginResult?> Completion => completion.Task;
     public DeviceLoginResult? Result { get; private set; }
     public int? BrowserProcessId { get; private set; }
-    public DeviceLoginWindow(Settings settings, LoginCoordinator coordinator, bool fileCredentials = false, TemporaryCodeClipboard? codeClipboard = null)
+    public DeviceLoginWindow(Settings settings, LoginCoordinator coordinator, bool fileCredentials = false,
+        TemporaryCodeClipboard? codeClipboard = null, string? viewerExecutable = null)
     {
         InitializeComponent(); this.settings = settings; this.coordinator = coordinator; this.fileCredentials = fileCredentials;
         var sensitive=new PrivateClipboard();
         clipboard=codeClipboard ?? new(sensitive.ReadOwned,sensitive.Write,sensitive.Clear);
+        // A self-contained EXE can be renamed. Never pick up an unrelated sibling COG.exe.
+        this.viewerExecutable=viewerExecutable??Environment.ProcessPath;
         TerminalButton.IsEnabled=System.IO.File.Exists(settings.PowerShellPath);
         HomeText.Text = settings.CodexHome;
         Loaded += async (_, _) => { SensitiveWindow.Protect(this,true); await Run(); };
@@ -100,9 +104,8 @@ public partial class DeviceLoginWindow : Window
     {
         try
         {
-            string executable=string.Equals(System.IO.Path.GetFileName(Environment.ProcessPath),"COG.exe",StringComparison.OrdinalIgnoreCase)
-                ? Environment.ProcessPath! : System.IO.Path.Combine(AppContext.BaseDirectory,"COG.exe");
-            terminal ??= new(settings.PowerShellPath, executable);
+            if(!System.IO.File.Exists(viewerExecutable))throw new InvalidOperationException();
+            terminal ??= new(settings.PowerShellPath, viewerExecutable);
             terminal.Update(current);
             TerminalButton.IsEnabled = false;
         }

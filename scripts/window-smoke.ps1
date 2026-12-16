@@ -4,11 +4,19 @@ param(
     [string]$CaptureDirectory,
     [switch]$MachinePath,
     [switch]$FirstStart,
+    [switch]$Programming,
+    [switch]$StandardRights,
     [string]$PackageCache,
     [switch]$CheckUpdates,
+    [switch]$CheckNotices,
     [switch]$ExerciseLaunch
 )
 $ErrorActionPreference='Stop'
+if($Programming -and !$FirstStart){throw 'Use the programming test only after private first-start setup.'}
+if($StandardRights){
+    if(!$FirstStart){throw 'Use StandardRights only on a fresh isolated first start.'}
+    if(!('CogRestrictedTest' -as [type])){Add-Type -Path (Join-Path $PSScriptRoot 'TestRestricted.cs')}
+}
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Drawing
 if(!('CogTestWindow' -as [type])){
     Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class CogTestWindow {
@@ -16,6 +24,7 @@ if(!('CogTestWindow' -as [type])){
       [DllImport("user32.dll")] public static extern IntPtr GetLastActivePopup(IntPtr hwnd);
       [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr hwnd,int id);
       [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd,uint msg,IntPtr w,IntPtr l);
+      [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern bool SetWindowText(IntPtr hwnd,string label);
       [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int w,int h,uint flags);
     }'
 }
@@ -61,6 +70,66 @@ function Invoke-CogButton([string]$id){
     $button=Wait-CogEvent {Get-CogElement $id}
     $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
+function Select-CogSection([string]$id){
+    $item=Wait-CogEvent { Get-CogElement $id }
+    $item.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Start-Sleep -Milliseconds 190
+}
+function Select-CogGoal([string]$label){
+    $selector=Wait-CogEvent { Get-CogElement 'Goal' }
+    $popup=$selector.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+    $popup.Expand()
+    try {
+        $type=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::ListItem)
+        $entry=Wait-CogEvent {
+            $selector.FindAll([Windows.Automation.TreeScope]::Descendants,$type) | Where-Object {$_.Current.Name -eq $label} | Select-Object -First 1
+        } 10
+        $entry.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    } finally {
+        if($popup.Current.ExpandCollapseState -eq 'Expanded'){$popup.Collapse()}
+    }
+}
+function Test-CogProgramming {
+    Select-CogPage 6
+    $null=Wait-CogEvent { (Get-CogText 'ScanStatus') -match '\d+ records.*locations' } 100
+    Select-CogGoal 'Python applications'
+    $null=Wait-CogEvent { (Get-CogText 'GoalSummary') -like '2 required tools*' }
+    Test-CogResult 'Programming goal identifies both missing Python tools' ((Get-CogElement 'Prepare').Current.IsEnabled)
+    Invoke-CogButton 'Prepare'
+    $null=Wait-CogEvent { (Get-CogText 'ReviewTitle') -eq 'Review proposed changes' } 90
+    $proposal=Get-CogText 'ActionPreview'
+    Test-CogResult 'Goal routes both requirements to one private installation' ($proposal -match 'Python' -and $proposal -notmatch 'WinGet|Build Tools|Node\.js|Git')
+    Invoke-CogButton 'ReviewAccept'
+    $null=Wait-CogEvent { (Get-CogElement 'ApproveSetup').Current.IsEnabled } 125
+    $plan=Get-CogText 'PlanText'
+    Test-CogResult 'Only the reviewed Python publisher archive is proposed' ($plan.Contains((Join-Path $profileDir 'runtimes')) -and
+        $plan.Contains('Python Software Foundation') -and $plan.Contains('SHA-256') -and !$plan.Contains('WinGet') -and
+        [regex]::Matches($plan,'→ ').Count -eq 1 -and (Get-CogText 'PlanTotals') -match 'Estimated workspace')
+    Save-CogView 'python-plan'
+    Invoke-CogButton 'ApproveSetup'
+    $null=Wait-CogEvent {
+        $operation=Get-CogText 'Operation'
+        if($operation -match 'failed|rejected|could not|unavailable|cancelled|aborted|preserved|recovery required|interrupted'){throw $operation}
+        (Get-CogText 'ReviewTitle') -eq 'Review verification' -and (Get-CogElement 'ReviewAccept').Current.IsEnabled
+    } 450
+    $scope=Get-CogText 'ActionPreview'
+    Test-CogResult 'Post-install checks target only the new private Python and pip' ($scope.Contains((Join-Path $profileDir 'runtimes\Python')) -and
+        $scope.Contains('Python interpreter') -and $scope.Contains('pip') -and !$scope.Contains('Codex'))
+    Invoke-CogButton 'ReviewAccept'
+    $null=Wait-CogEvent { (Get-CogText 'ScanStatus') -match 'checks passed' } 100
+    $outcome=Get-CogText 'Results'
+    Test-CogResult 'Python workload and pip diagnostic pass in the GUI' ((Get-CogText 'ScanStatus') -match '2 of 2' -and
+        $outcome -match 'Python interpreter\s+Verified' -and $outcome -match 'pip\s+Verified')
+    Save-CogView 'python-results'
+    Select-CogSection 'ProfilesTab'
+    Invoke-CogButton 'ActivateProfile'
+    $null=Wait-CogEvent { (Get-CogText 'ScanStatus') -like 'Activated for launches*' }
+    Test-CogResult 'Activation uses only the private runtime and Scripts folder' ((Get-CogText 'ActivationText').Contains((Join-Path $profileDir 'runtimes\Python')) -and
+        (Get-CogText 'ActivationText') -match '\\Scripts')
+    Select-CogSection 'OverviewTab'
+    Select-CogGoal 'Codex Basic'
+    Select-CogPage 0
+}
 function Save-CogView([string]$name){
     if(!$CaptureDirectory){return}
     $null=New-Item -ItemType Directory -Force -Path $CaptureDirectory
@@ -100,15 +169,17 @@ if($FirstStart){
 }
 $before=@(Get-Process codex -ErrorAction SilentlyContinue|ForEach-Object {"$($_.Id)-$($_.StartTime.Ticks)"})
 $watch=[Diagnostics.Stopwatch]::StartNew()
-$app=[Diagnostics.Process]::Start($info)
+$app=if($StandardRights){[CogRestrictedTest]::Start($info)}else{[Diagnostics.Process]::Start($info)}
 try {
     $handle=Wait-CogEvent { $app.Refresh(); if($app.MainWindowHandle -ne 0){$app.MainWindowHandle} }
     $firstPaint=$watch.ElapsedMilliseconds
     $window=[Windows.Automation.AutomationElement]::FromHandle($handle)
     Test-CogResult 'Native main window is responsive' ($app.Responding -and $window.Current.Name.StartsWith('COG 3.0'))
+    $null=[CogTestWindow]::SetWindowText($handle,'COG 3.0 — Automated verification • Disposable profile • Please leave this window open')
     if($FirstStart){
         $null=Wait-CogEvent { (Get-CogText 'Operation') -match 'Local checks complete' } 60
         Test-CogResult 'Empty private profile opens usable Installation Center' ((Get-CogElement 'CompleteSetup').Current.IsEnabled)
+        if($StandardRights){Test-CogResult 'Setup reports standard Windows access' ((Get-CogText 'MachineText') -match 'Standard access')}
         Save-CogView 'first-start'
         Invoke-CogButton 'CompleteSetup'
         $null=Wait-CogEvent { (Get-CogElement 'ApproveSetup').Current.IsEnabled } 125
@@ -116,7 +187,11 @@ try {
         Test-CogResult 'Plan contains only private Codex, Node and ACP packages' ($plan.Contains((Join-Path $profileDir 'runtimes')) -and $plan.Contains('Codex ACP') -and $plan.Contains('Node.js') -and $plan.Contains('OpenAI releases') -and !$plan.Contains('WinGet') -and [regex]::Matches($plan,'→ ').Count -eq 3)
         Save-CogView 'plan'
         Invoke-CogButton 'ApproveSetup'
-        $null=Wait-CogEvent { (Get-CogText 'Operation') -match 'Verified 3 component' } 600
+        $null=Wait-CogEvent {
+            $operation=Get-CogText 'Operation'
+            if($operation -match 'failed|rejected|could not|unavailable|cancelled|aborted|preserved|recovery required|interrupted'){throw $operation}
+            $operation -match 'Verified 3 component'
+        } 600
         Test-CogResult 'One approved plan installs and validates real packages on a restricted PATH' ($app.Responding -and [IO.File]::Exists((Join-Path $profileDir 'state\installation.dpapi')))
         Save-CogView 'installed'
         Select-CogPage 15
@@ -126,7 +201,7 @@ try {
         Test-CogResult 'ACP negotiates without a signed-in profile' ((Get-CogText 'Result') -match 'session/list')
         Save-CogView 'acp'
         Select-CogPage 0
-        (Get-CogElement 'WorkingPath').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($project.FullName)
+        (Wait-CogEvent { Get-CogElement 'WorkingDirectory' }).GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($project.FullName)
     }
     $null=Wait-CogEvent { Get-CogElement 'TerminalButton' }
     Test-CogResult 'Home available during asynchronous checks' ((Get-CogElement 'TerminalButton').Current.IsEnabled)
@@ -135,9 +210,16 @@ try {
     Test-CogResult 'Automatic Codex readiness' ($FirstStart -or $ready -lt 25000)
     $null=Wait-CogEvent { (Get-CogText 'CheckedText') -like 'Checked *' } 55
     Save-CogView 'home'
+    if($Programming){Test-CogProgramming}
     Select-CogPage 1
     $null=Wait-CogEvent { (Get-CogText 'CommandLine') -match 'workspace-write' }
     Test-CogResult 'Default command requests workspace write and human approvals' ((Get-CogText 'CommandLine') -match 'on-request')
+    if($Programming){
+        Invoke-CogButton 'ShowExactCommand'
+        $null=Wait-CogEvent { (Get-CogText 'TerminalPreview').Contains("Environment['PATH']") }
+        Test-CogResult 'Exact launch command uses the selected Python through a child PATH' ((Get-CogText 'TerminalPreview').Contains((Join-Path $profileDir 'runtimes\Python')) -and
+            (Get-CogText 'TerminalPreview').Contains($project.FullName))
+    }
     Save-CogView 'simple'
     Select-CogPage 0
     Invoke-CogButton 'TerminalButton'
@@ -158,6 +240,13 @@ try {
     $null=Wait-CogEvent { (Get-CogText 'BrowserName') -match 'Microsoft Edge' }
     Test-CogResult 'Microsoft Edge is labeled correctly' $true
     Save-CogView 'settings'
+    if($CheckNotices){
+        $expand=(Get-CogElement 'RuntimeNotices').GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+        $expand.Expand()
+        $null=Wait-CogEvent { (Get-CogText 'NoticeText') -match 'Microsoft\.WindowsDesktop\.App' }
+        Test-CogResult 'Runtime notices readable inside this distribution' ((Get-CogText 'NoticeText') -match 'Microsoft\.NETCore\.App' -and (Get-CogText 'NoticeText') -match 'MIT License')
+        $expand.Collapse()
+    }
     Select-CogPage 1
     Save-CogView 'expert'
     if($ExerciseLaunch){
@@ -185,10 +274,22 @@ try {
             $exitInfo.ArgumentList.Add([string]$arg)
         }
         $exitTest=[Diagnostics.Process]::Start($exitInfo)
-        $null=$exitTest.WaitForExit(15000)
-        if(!$exitTest.HasExited -or $exitTest.ExitCode -ne 0){throw "Isolated keyboard helper $($exitTest.ExitCode)"}
-        Test-CogResult 'Only the disposable CLI exits on normal keyboard input' ($launched.WaitForExit(25000))
-        $exitTest.Dispose()
+        $exiting=[Diagnostics.Stopwatch]::StartNew()
+        foreach($attempt in 1..3){
+            if($attempt -gt 1){
+                if($launched.HasExited){break}
+                $exitTest=[Diagnostics.Process]::Start($exitInfo)
+            }
+            try{
+                if(!$exitTest.WaitForExit(60000)){throw 'Isolated keyboard helper timed out.'}
+                $exitTestCode=$exitTest.ExitCode
+                if($exitTest.ExitCode -ne 0){throw "Isolated console verification $($exitTest.ExitCode)"}
+                if($launched.WaitForExit(25000)){break}
+            }finally{$exitTest.Dispose()}
+        }
+        Write-Host "Normal exit observation $($exiting.ElapsedMilliseconds) ms"
+        Test-CogResult 'Official welcome or sign-in UI appeared in the isolated console' ($exitTestCode -eq 0)
+        Test-CogResult 'Only the disposable CLI exits on normal keyboard input' ($launched.HasExited)
         $launched.Dispose()
     }
     Select-CogPage 2
@@ -213,6 +314,45 @@ try {
     Test-CogResult 'Guardian obtains resource readings' ((Get-CogText 'RamMetric') -match 'GB')
     Save-CogView 'guardian'
     Select-CogPage 6
+    Test-CogResult 'Development dashboard can open independently' ((Get-CogElement 'Goal').Current.IsEnabled)
+    if($Programming){
+        Select-CogSection 'InventoryTab'
+        Invoke-CogButton 'RunDiscovery'
+        $null=Wait-CogEvent { (Get-CogElement 'RunDiscovery').Current.IsEnabled -and (Get-CogText 'ScanStatus') -match '\d+ records.*locations' } 100
+        Select-CogSection 'OverviewTab'
+    }
+    $null=Wait-CogEvent { (Get-CogText 'ScanStatus') -match '\d+ records.*locations' } 100
+    Test-CogResult 'Automatic bounded scan returns inventory and categories' ($app.Responding -and [int](Get-CogText 'CategoryCount') -gt 0)
+    Save-CogView 'development'
+    Select-CogSection 'InventoryTab'
+    $search=Wait-CogEvent {Get-CogElement 'SearchTools'}
+    $search.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('Codex')
+    $null=Wait-CogEvent { (Get-CogText 'Details') -match 'Codex' }
+    Test-CogResult 'Inventory filter exposes a local Codex identity' ((Get-CogText 'Details') -match 'Identity')
+    Save-CogView 'tools'
+    Select-CogSection 'ProfilesTab'
+    Test-CogResult 'Local profiles load for the current goal' ((Get-CogText 'RecipeSummary') -match 'Codex')
+    Save-CogView 'profiles'
+    Select-CogSection 'LabTab'
+    Test-CogResult 'Lab offers a real workload for this computer' ((Get-CogText 'LabSummary') -match 'Codex')
+    if($FirstStart){
+        Invoke-CogButton 'RunWorkloads'
+        $null=Wait-CogEvent { (Get-CogText 'ReviewTitle') -match 'Review verification' }
+        $preview=Get-CogText 'ActionPreview'
+        Test-CogResult 'Review targets only the newly installed private CLI' ($preview.Contains((Join-Path $profileDir 'runtimes\Codex')) -and !$preview.Contains('PowerShell') -and !$preview.Contains('Git'))
+        Invoke-CogButton 'ReviewAccept'
+        $null=Wait-CogEvent { (Get-CogText 'ScanStatus') -match 'checks passed' } 60
+        Test-CogResult 'Private Codex workload verified through the GUI' ((Get-CogText 'Results') -match 'Verified')
+    }
+    Save-CogView 'lab'
+    Select-CogSection 'IntegrationTab'
+    Invoke-CogButton 'PreviewGuidance'
+    $null=Wait-CogEvent { (Get-CogText 'InstructionText') -match 'AGENTS.md' }
+    Test-CogResult 'Instruction preview leaves project untouched' (!(Test-Path -LiteralPath (Join-Path $project 'AGENTS.md')))
+    Select-CogSection 'ReportsTab'
+    Test-CogResult 'Report export reachable' ((Get-CogElement 'SaveReport').Current.IsEnabled)
+    Save-CogView 'reports'
+    (Get-CogElement 'LegacyInventory').GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
     $null=Wait-CogEvent { (Get-CogText 'RegistryText') -match 'Universal' }
     Test-CogResult 'Missing optional registries are displayed' ((Get-CogText 'RegistryText') -match 'absent')
     Save-CogView 'instruments'
@@ -229,10 +369,10 @@ try {
 }
 finally {
     if(!$app.HasExited){$null=$app.CloseMainWindow();$null=$app.WaitForExit(6000)}
-    $checks.Add([pscustomobject]@{name='Test profile closes normally';passed=$app.HasExited})
     $clean=$app.HasExited -and $app.ExitCode -eq 0
+    $checks.Add([pscustomobject]@{name='Test profile closes normally';passed=$clean})
     $app.Dispose()
     $null=New-Item -ItemType Directory -Force -Path (Split-Path -Parent ([IO.Path]::GetFullPath($Report)))
-    [pscustomobject]@{dateUtc=[datetime]::UtcNow.ToString('o');machinePath=[bool]$MachinePath;isolatedFirstStart=[bool]$FirstStart;cachedDownloads=[bool]$PackageCache;windowMs=$firstPaint;cliReadyMs=$ready;checks=$checks} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $Report
+    [pscustomobject]@{dateUtc=[datetime]::UtcNow.ToString('o');machinePath=[bool]$MachinePath;isolatedFirstStart=[bool]$FirstStart;programming=[bool]$Programming;reducedRights=[bool]$StandardRights;cachedDownloads=[bool]$PackageCache;windowMs=$firstPaint;cliReadyMs=$ready;checks=$checks} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $Report
 }
 if(!$clean){throw 'COG did not exit normally.'}

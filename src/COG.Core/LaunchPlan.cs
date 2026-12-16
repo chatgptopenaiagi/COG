@@ -9,7 +9,17 @@ public sealed record LaunchOptions(SessionAction Action=SessionAction.New, strin
     bool NoDaemon=false);
 public sealed record LaunchPlan(ProcessStartInfo Start, string[] Arguments, string Explanation, bool Sensitive)
 {
-    public string CopyCommand => Processes.Preview(Start);
+    public ScopedEnvironment? Environment {get;init;}
+    internal string? NodeBin {get;init;}
+    public string CopyCommand => Processes.Preview(Start,Environment,NodeBin);
+    public LaunchPlan WithEnvironment(ScopedEnvironment scope)
+    {
+        if(NodeBin!=null)Start.Environment["PATH"]=Start.Environment["PATH"]![(NodeBin.Length+1)..];
+        scope.Apply(Start);
+        if(NodeBin!=null)Processes.PinNode(Start,NodeBin);
+        return this with {Environment=scope,Explanation=Explanation+"\n\nSelected development tools   "+
+            string.Join(", ",scope.Tools.Select(r=>r.Name+" "+r.Version))};
+    }
     public static bool Identifier(string value,bool model=false) =>
         value.Length is > 0 and <= 128 && !value.Contains("..") &&
         !Regex.IsMatch(value,@"(?i)^(sk-|gh[pousr]_|github_pat_|eyJ[A-Za-z0-9]{12})") &&
@@ -93,7 +103,7 @@ public sealed record LaunchPlan(ProcessStartInfo Start, string[] Arguments, stri
         string explanation=options.Bypass ? "Bypass all Codex sandbox and approval checks. Use only in an externally isolated environment." :
             options.AutomaticReview ? "Codex uses workspace write with automatic review of approval requests for this conversation." :
             ExplainSandbox(options.Sandbox)+" "+ExplainApproval(options.Approval);
-        return new(Processes.Invocation(s,true,options.Host,[..args]),[..args],explanation,
-            options.Bypass || options.AutomaticReview || options.Sandbox=="danger-full-access" || options.Approval=="never");
+        return new(Processes.Invocation(s,true,options.Host,out var nodeBin,[..args]),[..args],explanation,
+            options.Bypass || options.AutomaticReview || options.Sandbox=="danger-full-access" || options.Approval=="never"){NodeBin=nodeBin};
     }
 }

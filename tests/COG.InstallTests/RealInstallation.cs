@@ -18,6 +18,10 @@ internal static partial class Program
         Environment.SetEnvironmentVariable("CODEX_HOME",Path.Combine(store.Root,"isolated"));
         foreach(var name in new[]{"NODE_PATH","NPM_CONFIG_PREFIX","CODEX_PATH","CODEX_API_KEY","OPENAI_API_KEY","GH_TOKEN"})
             Environment.SetEnvironmentVariable(name,null);
+        LocalData.SelectPrivateTools();
+        var empty=await SetupInspection.Read(store,new Settings(),Tools.Standard,false,cancel);
+        Check(Tools.Standard.All(t=>empty.Tools[t].Status==Health.Missing) && WindowsPackages.Manager==null,
+            "Private-only inventory starts with no command-line tools or package manager");
         var plan=await planner.Plan(clean,store.Load(),catalog,cancel);
         Check(plan.Allowed && plan.Changes.Select(e=>e.Id).SequenceEqual([ToolId.Codex,ToolId.Node,ToolId.Acp]),"Clean graph uses standalone CLI, Node with npm/npx and adapter");
         var result=await engine.Execute(plan,progress,cancel);
@@ -49,6 +53,32 @@ internal static partial class Program
             Check(verifier.Tools[id].Working,"Real installation discovery "+id+" "+verifier.Tools[id].Detail.Split('\n')[0]);
         var node=index.Selected(ToolId.Node)!;
         var cli=index.Selected(ToolId.Codex)!;
+        var development=new DevelopmentDiscovery(store.Root);
+        var request=new ScanRequest(ScanMode.Standard,Path.Combine(store.Root,"isolated"));
+        var observed=development.Commit(await development.Discover(request,null,cancel));
+        var lab=new VerificationLab(observed);
+        var registry=new DevelopmentRegistry(store.Root);
+        foreach(string name in new[]{"node","codex","codex-acp","npm","npx"})
+        {
+            var item=observed.Select(name);
+            Check(item is {ActiveAllowed:true,Owner:Ownership.CogManaged,Preferred:true},"Installation Center supplied a valid "+name+" identity to Development");
+            var test=await lab.Verify(item!,true,null,cancel);
+            registry.ApplyEvidence(observed,test);
+            Check(test.Condition==ToolCondition.Verified,"Private-only "+name+" verification. "+test.Outcome);
+        }
+        registry.Save(observed,"Private installation checks");
+        var repeated=development.Commit(await development.Discover(request,null,cancel));
+        Check(repeated.Instruments.Count(i=>i.Condition==ToolCondition.Verified)==5,"Repeat scan retained the five independent verification results");
+        var goal=EnvironmentRecipe.BuiltIns.Single(r=>r.Id=="web");
+        var scope=await new ToolActivation(repeated).Resolve(DevelopmentResolver.Choose(DevelopmentResolver.Resolve(repeated,goal.Requires),goal),cancel);
+        Check((await scope.Test(cancel)).All(m=>m.StartsWith("Resolved")),"Web tools resolve from the selected profile without global PATH registration");
+        foreach(var receipt in index.Versions)
+            Check(receipt.TreeHash==await InstallFiles.Fingerprint(receipt.Directory,cancel),
+                "Development checks leave the full "+receipt.Id+" installation fingerprint unchanged");
+        var selected=new Settings{CodexPath=cli.FullName};
+        var (ready,help)=await Discovery.Verify(Discovery.Classify(cli.FullName,"Managed")!,selected,cancel,automatic:true);
+        var capabilities=await new CapabilityEngine(store.Root).Inspect(selected,ready,help,false,cancel);
+        Check(capabilities.Has("resume") && capabilities.Has("fork"),"Private CLI exposed its verified session controls");
         var secondary=await planner.Plan(new([ToolId.Codex],Versions:new Dictionary<ToolId,string>{{ToolId.Codex,"0.177.4"}},Source:SourceKind.Npm),
             index,verifier.Tools,cancel);
         var outcome=await engine.Execute(secondary,progress,cancel);
@@ -59,6 +89,32 @@ internal static partial class Program
         index=store.Load();
         Check(index.Selected(ToolId.Codex)!.Key==cli.Key,"Restore reverified and reactivated the native release");
         var npmVersion=index.Previous(ToolId.Codex).Single();
+        var alternatives=development.Commit(await development.Discover(request,null,cancel));
+        var npmCli=alternatives.Instruments.Single(t=>t.Path==npmVersion.FullName);
+        var platform=await new ToolActivation(alternatives).Prepare([npmCli,alternatives.Select("node")!],cancel);
+        var projectBinding=await DevelopmentLaunch.Bind(platform,selected,new(store.Root),cancel);
+        Check(projectBinding!=null && await projectBinding.IsCurrent(platform,selected,cancel) &&
+            projectBinding.Capabilities.Version=="0.177.4" && projectBinding.Capabilities.Has("resume"),
+            "Project-specific CLI validated with its own supported features");
+        var projectSelection=DevelopmentLaunch.ForLaunch(selected,platform);
+        var launch=LaunchPlan.Create(projectSelection,projectBinding!.Capabilities,new()).WithEnvironment(platform);
+        Check(launch.Start.FileName==node.FullName && launch.Start.ArgumentList.Contains(npmVersion.FullName) &&
+            launch.CopyCommand.Contains(npmVersion.FullName) && selected.CodexPath==cli.FullName &&
+            store.Load().Selected(ToolId.Codex)!.Key==cli.Key,"Exact project launcher and Node paths leave the standard CLI unchanged");
+        // A separate interpreter can be holding a package even when no native
+        // process image is loaded from that folder. Wait for EOF on our own pipe.
+        var idleHost=Processes.StartInfo(node.FullName,"-e","process.stdin.resume()","--",npmVersion.FullName);
+        idleHost.WorkingDirectory=store.Root;
+        idleHost.RedirectStandardInput=true;
+        using(var host=System.Diagnostics.Process.Start(idleHost)!)
+        {
+            try
+            {
+                await MustFail<InvalidOperationException>(()=>engine.Remove(npmVersion.Key,cancel),"Running script blocks removal through its external interpreter");
+                Check(!host.HasExited && File.Exists(npmVersion.FullName),"Removal did not interrupt the interpreter");
+            }
+            finally{host.StandardInput.Close();await host.WaitForExitAsync(cancel);}
+        }
         await engine.Remove(npmVersion.Key,cancel);
         Check(!Directory.Exists(npmVersion.Directory) && File.Exists(cli.FullName),"Removed just the selected inactive version");
         var existingCli=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"npm","codex.cmd");

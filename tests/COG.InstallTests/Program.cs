@@ -19,8 +19,15 @@ internal static partial class Program
         string cache=Path.Combine(Path.GetTempPath(),"COG-3-mission","qa-downloads");
         using var limit=new CancellationTokenSource(TimeSpan.FromMinutes(45));
         CancellationToken token=limit.Token;
+        if(args.Contains("--isolated"))await Isolated(profile,token);
+        if(args.Contains("--development"))await DevelopmentFixtures(profile,token);
+        if(args.Contains("--workstation") || args.Contains("--lab"))
+            await Workstation(profile,args,token);
         if(args.Contains("--catalog"))await Catalog(cache,args.Contains("--download"),token);
+        if(args.Contains("--suppliers"))await SupplierChecks(token);
+        if(args.Contains("--languages"))await LanguageArchives(args.Contains("--download"),token);
         if(args.Contains("--packages"))await RealInstallation(cache,token);
+        if(args.Contains("--optional"))await OptionalInstallation(args,token);
         if(args.Contains("--evidence"))
         {
             string path=args[Array.IndexOf(args,"--evidence")+1];

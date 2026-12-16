@@ -64,11 +64,26 @@ public sealed class RecoveryEngine(string root)
         {
             if (plan.Interactive) return new(false, false, "Use interactive authentication, then Check My Computer.");
             if (plan.ExpectedFingerprint != store.Fingerprint) return new(false, false, "Settings changed after the preview. Review a new plan.");
+            var reviewed=new List<(ToolId Id,string Path,string Digest)>();
+            void Remember(ToolId id,string path)
+            {
+                if(Discovery.ValidFile(path) && !LauncherIdentity.CanProbe(id,path))
+                    reviewed.Add((id,path,LauncherIdentity.Digest(path)));
+            }
+            if(plan.Recipe is RecoveryRecipe.PowerShellSelection or RecoveryRecipe.DamagedSettings or RecoveryRecipe.Startup)
+                Remember(ToolId.PowerShell,candidate.PowerShellPath);
+            if(plan.Recipe is RecoveryRecipe.CodexPath or RecoveryRecipe.CommandWrapper or RecoveryRecipe.CodexConflict
+                or RecoveryRecipe.DamagedSettings or RecoveryRecipe.Startup)
+                Remember(ToolId.Codex,candidate.CodexPath);
             if (!await VerifySelection(plan.Recipe, candidate, token)) return new(false, false, "The proposed selection did not pass its checks. Existing settings were preserved.");
             if (plan.Recipe == RecoveryRecipe.ConfigurationAccess && !Directory.Exists(candidate.CodexHome)) { Directory.CreateDirectory(candidate.CodexHome); createdHome = true; }
             backup = store.Save(candidate,plan.ExpectedFingerprint); changedFingerprint = store.Fingerprint;
             var saved = store.Load();
             if (JsonSerializer.Serialize(saved) != JsonSerializer.Serialize(candidate) || !await VerifySelection(plan.Recipe, saved, token)) throw new InvalidOperationException();
+            if(reviewed.Count>0)new InstallStore(root).Change(index=>
+            {
+                foreach(var entry in reviewed)LauncherIdentity.ReviewFile(index,entry.Id,entry.Path,entry.Digest,false);
+            });
             return new(true, false, "Recovered: the saved selection passed verification. An encrypted settings backup is available when a previous file existed.");
         }
         catch

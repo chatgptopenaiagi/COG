@@ -26,6 +26,15 @@ internal static class AdaptiveTests
         foreach(var ext in new[]{".cmd",".ps1",".js"})
             check("Verified public Codex entry "+ext,candidates.Any(i=>i.Eligible && i.Path.EndsWith(ext) && i.Version==cli.Version));
         check("Multiple public entry points share one package",candidates.Count(i=>i.Package==cli.Package && i.Eligible)>=2);
+        foreach(string ext in new[]{".cmd",".ps1"})
+        {
+            string path=candidates.First(i=>i.Eligible && i.Package==cli.Package && i.Path.EndsWith(ext)).Path;
+            string body=File.ReadAllText(path);
+            string entry=Path.GetRelativePath(Path.GetDirectoryName(path)!,Discovery.Package(cli.Package)!.Value.Bin);
+            check(ext+" full npm template matches the declared entry",LauncherIdentity.IsGeneratedShim(body,entry,ext));
+            check(ext+" modified shim is not silently trusted",!LauncherIdentity.IsGeneratedShim(body+"\r\necho additional step",entry,ext)
+                && !LauncherIdentity.IsGeneratedShim(body,@"node_modules\@openai\codex\other.js",ext));
+        }
         check("No private vendor outvotes public entry", !cli.Path.Contains(@"\vendor\"));
         var tools=Discovery.SystemTools(await Discovery.Packages(token),Discovery.TerminalPath());
         check("Terminal alias separated from underlying Windows package",tools.Any(t=>t.Name=="Windows Terminal" && t.Path.EndsWith("WindowsTerminal.exe") && t.Activation.Contains("alias")));
@@ -158,6 +167,22 @@ internal static class AdaptiveTests
         }
         check("Unsafe batch arguments rejected",Rejected(()=>Processes.Tool(Path.Combine(project,"codex.cmd"),["x\" & echo bad"])));
         var future=settings.Snapshot();
+        string cold=Path.Combine(root,"cold.cmd");
+        File.WriteAllText(cold,"""
+            @echo off
+            if "%~1"=="--help" (echo Usage: codex [OPTIONS]& exit /b 0)
+            if exist "%~dp0warmed" (echo codex-cli 72.1.0& exit /b 0)
+            type nul > "%~dp0warmed"
+            "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command "Start-Sleep -Seconds 45"
+            exit /b 8
+            """);
+        var retries=new List<string>();
+        var warmed=await Discovery.Verify(Discovery.Classify(cold,"test publisher")!,future,default,firstRun:true,retrying:retries.Add);
+        check("A slow private first launch retries only the timed-out version probe",warmed.Install.Eligible && retries.SequenceEqual(["--version"]));
+        File.WriteAllText(cold,"@echo off\r\nexit /b 2\r\n");
+        retries.Clear();
+        var bad=await Discovery.Verify(Discovery.Classify(cold,"test publisher")!,future,default,firstRun:true,retrying:retries.Add);
+        check("A rejected private tool is never retried as a cold start",!bad.Install.Eligible && retries.Count==0);
         future.CodexPath=Path.Combine(root,"future.cmd");
         async Task<CapabilitySet> Observe(string version,string flags)
         {

@@ -1,0 +1,361 @@
+<UserControl x:Class="Cog.DevelopmentCenter" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Foreground="{DynamicResource Ink}">
+  <UserControl.Resources>
+    <Style x:Key="ToolTab" TargetType="RadioButton" BasedOn="{StaticResource Mode}">
+      <Setter Property="GroupName" Value="DevelopmentSections"/>
+      <Setter Property="MinWidth" Value="80"/>
+      <Setter Property="Margin" Value="2"/>
+      <EventSetter Event="Checked" Handler="SectionChanged"/>
+    </Style>
+    <Style x:Key="Metric" TargetType="TextBlock" BasedOn="{StaticResource Heading}">
+      <Setter Property="Margin" Value="0,0,0,2"/><Setter Property="FontSize" Value="25"/>
+    </Style>
+    <Style x:Key="MetricCaption" TargetType="TextBlock" BasedOn="{StaticResource Note}">
+      <Setter Property="Margin" Value="0"/><Setter Property="FontSize" Value="12"/>
+    </Style>
+  </UserControl.Resources>
+  <StackPanel>
+    <Border Background="{DynamicResource Field}" Padding="4" CornerRadius="10" Margin="0,0,0,13">
+      <WrapPanel x:Name="Sections">
+        <RadioButton x:Name="OverviewTab" Content="Overview" Style="{StaticResource ToolTab}" Tag="0"/>
+        <RadioButton x:Name="InventoryTab" Content="Tools" Style="{StaticResource ToolTab}" Tag="1"/>
+        <RadioButton x:Name="ProjectTab" Content="Project" Style="{StaticResource ToolTab}" Tag="2"/>
+        <RadioButton x:Name="ProfilesTab" Content="Profiles" Style="{StaticResource ToolTab}" Tag="3"/>
+        <RadioButton x:Name="LabTab" Content="Test lab" Style="{StaticResource ToolTab}" Tag="4"/>
+        <RadioButton x:Name="IntegrationTab" Content="Codex" Style="{StaticResource ToolTab}" Tag="5"/>
+        <RadioButton x:Name="ReportsTab" Content="Reports &amp; recovery" Style="{StaticResource ToolTab}" Tag="6" MinWidth="140"/>
+      </WrapPanel>
+    </Border>
+    <DockPanel Margin="2,0,0,12">
+      <Button x:Name="StopScan" DockPanel.Dock="Right" Content="Cancel" Visibility="Collapsed" Click="StopClick" Margin="8,0,0,0"/>
+      <StackPanel VerticalAlignment="Center">
+        <TextBlock x:Name="ScanStatus" Text="Read-only discovery. You choose which tools to run." AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+        <ProgressBar x:Name="ScanProgress" Height="5" Margin="0,7,0,3" Foreground="{DynamicResource Accent}" Background="{DynamicResource Line}" BorderThickness="0" Visibility="Collapsed"/>
+      </StackPanel>
+    </DockPanel>
+    <Border x:Name="PlanBox" Style="{StaticResource Card}" Visibility="Collapsed">
+      <StackPanel>
+        <TextBlock x:Name="ReviewTitle" Text="Review proposed changes" Style="{StaticResource Section}"/>
+        <TextBox x:Name="ActionPreview" Style="{StaticResource Output}" MaxHeight="270" AutomationProperties.Name="Review proposed changes"/>
+        <WrapPanel><Button x:Name="ReviewAccept" Style="{StaticResource Primary}" Content="Review installation" Click="AcceptClick"/>
+          <Button Content="Dismiss" Click="DismissClick"/></WrapPanel>
+      </StackPanel>
+    </Border>
+    <Grid x:Name="Panels">
+      <StackPanel x:Name="Overview">
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <DockPanel Margin="0,0,0,8">
+              <Border DockPanel.Dock="Right" Background="{DynamicResource Active}" CornerRadius="14" Width="55" Height="55" VerticalAlignment="Top">
+                <Path Stroke="{DynamicResource Accent}" StrokeLineJoin="Round" StrokeThickness="1.9" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Data="M12 0 H22 V10 H12 Z M17 10 V16 M5 22 V16 H29 V22 M0 22 H10 V32 H0 Z M24 22 H34 V32 H24 Z"/>
+              </Border>
+              <StackPanel>
+                <TextBlock Style="{StaticResource Kicker}" Text="DEVELOPMENT SETUP"/>
+                <TextBlock Text="What would you like to create?" Style="{StaticResource Heading}" FontSize="23" Margin="0,0,0,4"/>
+                <TextBlock Text="Pick a goal to see which tools you have and what you still need." Style="{StaticResource Note}"/>
+              </StackPanel>
+            </DockPanel>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <ComboBox x:Name="Goal" SelectionChanged="GoalChanged" DisplayMemberPath="Name" AutomationProperties.Name="What would you like to create?"/>
+              <Button Grid.Column="1" x:Name="Prepare" Content="Prepare my computer" Click="PrepareClick" Margin="10,4,0,12" Style="{StaticResource Primary}"/>
+            </Grid>
+            <TextBlock x:Name="GoalSummary" FontWeight="SemiBold" Margin="0,0,0,8"/>
+            <ItemsControl x:Name="NeedsList" Margin="0,0,0,8">
+              <ItemsControl.ItemTemplate><DataTemplate>
+                <DockPanel Margin="0,3">
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Foreground="{Binding Color}" MaxWidth="225" Margin="10,0,0,0"/>
+                  <Ellipse DockPanel.Dock="Left" Fill="{Binding Color}" Height="7" Width="7" Margin="0,0,10,0"/>
+                  <TextBlock Text="{Binding Name}"/>
+                </DockPanel>
+              </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <WrapPanel>
+              <Button Content="Prepare for AI" Click="AiClick"/>
+              <Button Content="Check my computer" Click="ScanClick"/>
+              <Button Content="Fix detected problems" Click="RepairGoalClick"/>
+              <Button Content="Open Codex" Click="OpenCodexClick" Style="{StaticResource LinkButton}"/>
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <TextBlock Text="My development infrastructure" Style="{StaticResource Section}"/>
+            <UniformGrid Columns="5" Margin="0,2,0,17">
+              <StackPanel><TextBlock x:Name="RegisteredCount" Style="{StaticResource Metric}" Text="—"/><TextBlock Text="Records" Style="{StaticResource MetricCaption}"/></StackPanel>
+              <StackPanel><TextBlock x:Name="CategoryCount" Style="{StaticResource Metric}" Text="—"/><TextBlock Text="Categories" Style="{StaticResource MetricCaption}"/></StackPanel>
+              <StackPanel><TextBlock x:Name="VerifiedCount" Style="{StaticResource Metric}" Foreground="{DynamicResource Accent}" Text="—"/><TextBlock Text="Passed tests" Style="{StaticResource MetricCaption}"/></StackPanel>
+              <StackPanel><TextBlock x:Name="AttentionCount" Style="{StaticResource Metric}" Foreground="{DynamicResource Warn}" Text="—"/><TextBlock Text="Unavailable" Style="{StaticResource MetricCaption}"/></StackPanel>
+              <StackPanel><TextBlock x:Name="UpdateCount" Style="{StaticResource Metric}" Foreground="{DynamicResource Blue}" Text="—"/><TextBlock Text="Updates found" Style="{StaticResource MetricCaption}"/></StackPanel>
+            </UniformGrid>
+            <TextBlock x:Name="SnapshotHint" Style="{StaticResource Note}"/>
+            <WrapPanel>
+              <Button Content="View my development tools" Click="SectionClick" Tag="1"/>
+              <Button Content="Test compilation" Click="SectionClick" Tag="4"/>
+              <Button Content="Check for updates" Click="CheckUpdatesClick"/>
+              <Button Content="Installation Center" Click="SetupClick" Style="{StaticResource LinkButton}"/>
+            </WrapPanel>
+            <WrapPanel>
+              <Button Content="Create a new project" Click="ProjectClick" Tag="New" Style="{StaticResource LinkButton}"/>
+              <Button Content="Open an existing project" Click="ProjectClick" Style="{StaticResource LinkButton}"/>
+              <Button Content="Configure for Codex" Click="SectionClick" Tag="5" Style="{StaticResource LinkButton}"/>
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <TextBlock Text="Readiness by goal" Style="{StaticResource Section}"/>
+            <TextBlock Style="{StaticResource Note}" Text="Choose a goal to review its requirements. Only completed checks count. Inventory-only tools have no automatic test."/>
+            <ItemsControl x:Name="GoalReadinessRows" AutomationProperties.Name="Development readiness">
+              <ItemsControl.ItemTemplate><DataTemplate>
+                <Grid Margin="0,2">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="1.45*"/><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="1.7*"/></Grid.ColumnDefinitions>
+                  <Button Content="{Binding Goal.Name}" Tag="{Binding Goal}" Click="ChooseGoalClick" ToolTip="{Binding Goal.Name}"
+                      HorizontalAlignment="Left" Margin="0" Padding="0,5" Style="{StaticResource LinkButton}"/>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse Fill="{Binding Color}" Width="7" Height="7" Margin="0,0,9,0"/>
+                    <TextBlock Text="{Binding Status.Label}" Foreground="{Binding Color}" FontSize="13"/>
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" VerticalAlignment="Center" FontSize="12" Text="{Binding Status.Detail}"
+                      Margin="8,0,0,0" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                </Grid>
+              </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <DockPanel>
+              <Button x:Name="HardwareButton" Content="Read hardware" Click="HardwareClick" DockPanel.Dock="Right" Margin="8,0,0,4"/>
+              <TextBlock Text="Hardware capabilities" Style="{StaticResource Section}" Margin="0"/>
+            </DockPanel>
+            <TextBlock x:Name="HardwareText" Text="Check processors, memory, storage, video adapters and virtualization separately from build results." Style="{StaticResource Note}" Margin="0,10,0,0"/>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+      <StackPanel x:Name="Inventory" Visibility="Collapsed">
+        <Border Style="{StaticResource Card}"><StackPanel>
+          <TextBlock Text="Discover my development tools" Style="{StaticResource Section}"/>
+          <WrapPanel>
+            <ComboBox x:Name="ScanKind" Width="172" Margin="0,0,8,8" SelectedIndex="1" AutomationProperties.Name="Scan mode" SelectionChanged="ScanKindChanged">
+              <ComboBoxItem Content="Quick scan"/><ComboBoxItem Content="Standard scan"/><ComboBoxItem Content="Advanced scan"/><ComboBoxItem Content="Custom directory"/>
+            </ComboBox>
+            <ComboBox x:Name="ScanDepth" Width="110" Visibility="Collapsed" Margin="0,0,8,8" AutomationProperties.Name="Maximum scan depth"/>
+            <Button x:Name="RunDiscovery" Content="Discover tools" Style="{StaticResource Primary}" Click="ScanClick"/>
+            <Button Content="Manage versions" Click="SetupClick"/>
+            <Button Content="Export report" Click="SectionClick" Tag="6" Style="{StaticResource LinkButton}"/>
+          </WrapPanel>
+          <TextBlock Text="Filter by name, language, version, architecture, owner or location" Style="{StaticResource Label}"/>
+          <TextBox x:Name="SearchTools" AutomationProperties.Name="Filter development tools" TextChanged="FilterChanged" Margin="0,4,0,8"/>
+          <WrapPanel>
+            <ComboBox x:Name="CategoryFilter" Width="192" Margin="0,0,8,8" SelectionChanged="FilterChanged" AutomationProperties.Name="Category filter"/>
+            <ComboBox x:Name="StateFilter" Width="175" Margin="0,0,8,8" SelectionChanged="FilterChanged" AutomationProperties.Name="Verification filter"/>
+            <CheckBox x:Name="ProjectOnly" Content="Project tools" Click="FilterChanged"/>
+            <CheckBox x:Name="UpdatesOnly" Content="Updates" Click="FilterChanged"/>
+          </WrapPanel>
+          <TextBlock x:Name="CountResults" Style="{StaticResource Note}" Margin="0,0,0,5"/>
+          <ListBox x:Name="Records" SelectionMode="Extended" SelectionChanged="RecordChanged" Height="268" VirtualizingPanel.IsVirtualizing="True"
+                   VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Registered development tools">
+            <ListBox.ItemTemplate><DataTemplate>
+              <Grid ToolTip="{Binding Item.Path}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="2.1*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.3*"/></Grid.ColumnDefinitions>
+                <StackPanel><TextBlock Text="{Binding Item.Name}" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding Sub}" FontSize="12" Foreground="{DynamicResource Muted}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/></StackPanel>
+                <TextBlock Grid.Column="1" Text="{Binding Item.Version}" FontSize="13" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Grid.Column="2" Text="{Binding Item.DiscoveryLabel}" FontSize="12" Foreground="{DynamicResource Muted}"/>
+                <TextBlock Grid.Column="3" Text="{Binding Item.StateLabel}" Foreground="{Binding Color}" FontSize="13"/>
+              </Grid>
+            </DataTemplate></ListBox.ItemTemplate>
+          </ListBox>
+          <WrapPanel>
+            <Button x:Name="Identify" Content="Verify" Click="VerifyClick"/>
+            <Button x:Name="SelectTools" Content="Activate" Click="ActivateClick" Tag="session"/>
+            <Button x:Name="FixRecord" Content="Repair" Click="RepairRecordClick"/>
+            <Button x:Name="UpdateRecord" Content="Update" Click="UpdateRecordClick"/>
+            <Button x:Name="ItemFolder" Content="Open installation folder" Click="FolderClick" Style="{StaticResource LinkButton}"/>
+          </WrapPanel>
+          <TextBox x:Name="Details" MaxHeight="245" MinHeight="81" Style="{StaticResource Output}" AutomationProperties.Name="Tool details"/>
+          <WrapPanel>
+            <Button Content="View dependencies" Tag="needs" Click="InspectClick" Style="{StaticResource LinkButton}"/>
+            <Button Content="Command history" Tag="history" Click="InspectClick" Style="{StaticResource LinkButton}"/>
+            <Button Content="Documentation" Tag="docs" Click="InspectClick" Style="{StaticResource LinkButton}"/>
+            <Button Content="Show details" Tag="info" Click="InspectClick" Style="{StaticResource LinkButton}"/>
+          </WrapPanel>
+          <WrapPanel x:Name="SelectionExpert" Margin="0,12,0,0">
+            <Button Content="Activate for this project" Tag="project" Click="ActivateClick"/>
+            <Button Content="Make default in COG" Tag="default" Click="ActivateClick"/>
+            <Button Content="Test activation" Tag="test" Click="ActivateClick"/>
+            <Button Content="Open terminal" Tag="terminal" Click="ActivateClick"/>
+            <Button Content="Open Codex with these tools" Tag="codex" Click="ActivateClick"/>
+          </WrapPanel>
+        </StackPanel></Border>
+      </StackPanel>
+      <StackPanel x:Name="DevelopmentProject" Visibility="Collapsed">
+        <Border Style="{StaticResource Card}"><StackPanel>
+          <TextBlock Text="Project development readiness" Style="{StaticResource Section}"/>
+          <TextBlock Text="Inspect build files and version pins without running project scripts. This uses the same folder as the Codex launcher." Style="{StaticResource Note}"/>
+          <TextBlock x:Name="ProjectLocation" TextWrapping="Wrap" Foreground="{DynamicResource Blue}" Margin="0,0,0,15"/>
+          <WrapPanel>
+            <Button x:Name="ReadProject" Content="Analyze project" Click="AnalyzeClick" Style="{StaticResource Primary}"/>
+            <Button Content="Choose folder" Click="ProjectClick"/>
+            <Button Content="Create project folder" Click="ProjectClick" Tag="New"/>
+          </WrapPanel>
+          <TextBox x:Name="ProjectText" Style="{StaticResource Output}" MinHeight="185" MaxHeight="420" AutomationProperties.Name="Project requirements"/>
+          <WrapPanel>
+            <Button Content="Resolve project requirements" Click="ProjectPlanClick"/>
+            <Button Content="Open Codex with project environment" Click="ProjectCodexClick"/>
+            <Button Content="View project tools" Click="ProjectToolsClick" Style="{StaticResource LinkButton}"/>
+          </WrapPanel>
+        </StackPanel></Border>
+      </StackPanel>
+
+      <StackPanel x:Name="Profiles" Visibility="Collapsed">
+        <Border Style="{StaticResource Card}"><StackPanel>
+          <TextBlock Text="Development profiles" Style="{StaticResource Section}"/>
+          <TextBlock Style="{StaticResource Note}" Text="Save the tools you use together. Exported profiles carry requirements and options. Each computer resolves its own locations."/>
+          <ComboBox x:Name="RecipeList" DisplayMemberPath="Name" AutomationProperties.Name="Development profiles" SelectionChanged="RecipeChanged"/>
+          <TextBox x:Name="RecipeSummary" Style="{StaticResource Output}" MaxHeight="220" AutomationProperties.Name="Profile resolution"/>
+          <WrapPanel>
+            <Button x:Name="ActivateProfile" Content="Activate profile" Tag="session" Click="UseProfileClick" Style="{StaticResource Primary}"/>
+            <Button Content="Verify profile" Click="VerifyProfileClick"/>
+            <Button Content="Use for this project" Tag="project" Click="UseProfileClick"/>
+            <Button Content="Open Codex with profile" Tag="codex" Click="UseProfileClick"/>
+          </WrapPanel>
+          <WrapPanel>
+            <Button Content="Create" Tag="create" Click="EditProfileClick"/>
+            <Button Content="Clone" Tag="clone" Click="EditProfileClick"/>
+            <Button Content="Edit" Tag="edit" Click="EditProfileClick"/>
+            <Button Content="Export" Click="ExportProfileClick" Style="{StaticResource LinkButton}"/>
+            <Button Content="Import" Click="ImportProfileClick" Style="{StaticResource LinkButton}"/>
+          </WrapPanel>
+          <StackPanel x:Name="RecipeEditor" Visibility="Collapsed" Margin="0,14,0,0">
+            <TextBlock Text="Profile name" Style="{StaticResource Label}"/>
+            <TextBox x:Name="RecipeName" AutomationProperties.Name="Profile name"/>
+            <TextBlock Text="Tool requirements" Style="{StaticResource Label}"/>
+            <TextBlock Text="Use one identifier and optional version per line. Start optional requirements with ?  Examples include java 17 and ?git." Style="{StaticResource Note}"/>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <ComboBox x:Name="RecipeTool" AutomationProperties.Name="Add a tool"/>
+              <Button Content="Add tool" Click="AddProfileToolClick" Grid.Column="1" Margin="10,4,0,12"/>
+            </Grid>
+            <TextBox x:Name="RecipeNeeds" AcceptsReturn="True" Height="140" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Required and optional tools"/>
+            <TextBlock Text="Preferred terminal" Style="{StaticResource Label}"/>
+            <ComboBox x:Name="RecipeTerminal" AutomationProperties.Name="Preferred terminal"/>
+            <WrapPanel>
+              <CheckBox x:Name="RecipeProject" Content="Use the current folder"/>
+              <CheckBox x:Name="RecipeScrollback" Content="Keep terminal scrollback when supported"/>
+              <CheckBox x:Name="RecipeWorkloads" Content="Verify with build and runtime tests" IsChecked="True"/>
+            </WrapPanel>
+            <WrapPanel><Button Content="Save profile" Style="{StaticResource Primary}" Click="SaveProfileClick"/>
+              <Button Content="Cancel edit" Click="CancelProfileClick"/></WrapPanel>
+          </StackPanel>
+        </StackPanel></Border>
+        <Border Style="{StaticResource Card}"><StackPanel>
+          <TextBlock Text="Current activation" Style="{StaticResource Section}"/>
+          <TextBox x:Name="ActivationText" Style="{StaticResource Output}" MaxHeight="230" AutomationProperties.Name="Scoped environment"/>
+          <WrapPanel>
+            <Button Content="Clear session selection" Click="ClearActivationClick" Tag="session"/>
+            <Button Content="Forget project selection" Click="ClearActivationClick" Tag="project"/>
+            <Button Content="Clear COG default" Click="ClearActivationClick" Tag="default"/>
+            <Button Content="Restore previous configuration" Click="SectionClick" Tag="6" Style="{StaticResource LinkButton}"/>
+          </WrapPanel>
+        </StackPanel></Border>
+      </StackPanel>
+      <StackPanel x:Name="Laboratory" Visibility="Collapsed">
+        <Border Style="{StaticResource Card}"><StackPanel>
+          <TextBlock Text="Functional verification" Style="{StaticResource Section}"/>
+          <TextBlock Text="Run controlled tests in temporary folders. No project build scripts, model requests or physical device deployments." Style="{StaticResource Note}"/>
+          <TextBlock Text="Verification scope" Style="{StaticResource Label}"/>
+          <ComboBox x:Name="LabScope" AutomationProperties.Name="Verification scope" SelectionChanged="LabChanged" SelectedIndex="0">
+            <ComboBoxItem Content="Current development goal"/>
+            <ComboBoxItem Content="Selected tools"/>
+            <ComboBoxItem Content="Project requirements"/>
+            <ComboBoxItem Content="All supported workloads"/>
+          </ComboBox>
+          <TextBlock x:Name="LabSummary" Style="{StaticResource Note}"/>
+          <WrapPanel>
+            <Button Content="Verify my development environment" Click="ValidateClick"/>
+            <Button x:Name="RunWorkloads" Content="Test compilation capabilities" Click="BuildClick" Style="{StaticResource Primary}"/>
+          </WrapPanel>
+          <TextBox x:Name="Results" Style="{StaticResource Output}" MinHeight="130" MaxHeight="370" AutomationProperties.Name="Verification evidence"/>
+          <TextBlock Text="Verification levels" Style="{StaticResource Label}"/>
+          <TextBlock Text="1   Located      2   Identified      3   Diagnostic ran      4   Compiled      5   Ran sample      6   Target checked      7   Physical device" Style="{StaticResource Note}"/>
+          <WrapPanel><Button Content="View command history" Click="AllHistoryClick" Style="{StaticResource LinkButton}"/>
+            <Button Content="Reports and recovery" Click="SectionClick" Tag="6" Style="{StaticResource LinkButton}"/></WrapPanel>
+        </StackPanel></Border>
+      </StackPanel>
+      <StackPanel x:Name="CodexIntegration" Visibility="Collapsed">
+        <Border Style="{StaticResource Card}"><StackPanel>
+          <TextBlock Text="Configure my development tools for Codex" Style="{StaticResource Section}"/>
+          <TextBlock Style="{StaticResource Note}" Text="Optionally add a managed section to AGENTS.md. Existing text stays in place. Project instructions may be committed with the project. Review the local registry reference before sharing."/>
+          <TextBlock Text="Where should Codex look for guidance?" Style="{StaticResource Label}"/>
+          <ComboBox x:Name="InstructionTarget" SelectedIndex="0" AutomationProperties.Name="Instruction scope" SelectionChanged="GuidanceChanged">
+            <ComboBoxItem Content="Current project"/>
+            <ComboBoxItem Content="Codex home for this account"/>
+          </ComboBox>
+          <TextBlock Text="Which tools should be mentioned?" Style="{StaticResource Label}"/>
+          <ComboBox x:Name="InstructionTools" SelectedIndex="0" AutomationProperties.Name="Tools for Codex" SelectionChanged="GuidanceChanged">
+            <ComboBoxItem Content="Available tools for the current goal"/>
+            <ComboBoxItem Content="Selected tools in inventory"/>
+            <ComboBoxItem Content="All tools with a passing check"/>
+          </ComboBox>
+          <WrapPanel>
+            <CheckBox x:Name="InstructionActivation" IsChecked="True" Click="GuidanceChanged" Content="Activation guidance"/>
+            <CheckBox x:Name="InstructionDiagnostics" IsChecked="True" Click="GuidanceChanged" Content="Diagnostic commands"/>
+          </WrapPanel>
+          <WrapPanel>
+            <Button x:Name="PreviewGuidance" Content="Preview instructions" Click="PreviewGuidanceClick"/>
+            <Button x:Name="TestGuidance" Content="Test with a fresh CLI" Click="TestGuidanceClick" IsEnabled="False"/>
+          </WrapPanel>
+          <TextBox x:Name="InstructionText" Style="{StaticResource Output}" MinHeight="165" MaxHeight="320" AutomationProperties.Name="Managed instructions preview"/>
+          <WrapPanel>
+            <Button x:Name="ApplyInstructions" Style="{StaticResource Primary}" Content="Apply reviewed section" IsEnabled="False" Click="ApplyGuidanceClick"/>
+            <Button Content="Restore previous section" Click="RestoreGuidanceClick"/>
+          </WrapPanel>
+        </StackPanel></Border>
+      </StackPanel>
+      <StackPanel x:Name="Reports" Visibility="Collapsed">
+        <Border Style="{StaticResource Card}"><StackPanel>
+          <TextBlock Text="Engineering report" Style="{StaticResource Section}"/>
+          <TextBlock Text="Include tools from the current scan. Shareable reports omit command output, locations and private labels." Style="{StaticResource Note}"/>
+          <ComboBox x:Name="ReportKind" AutomationProperties.Name="Report privacy" SelectedIndex="0">
+            <ComboBoxItem Content="Public shareable report"/>
+            <ComboBoxItem Content="Private engineering report with local paths"/>
+          </ComboBox>
+          <CheckBox x:Name="OnlyFiltered" Content="Use current inventory filters"/>
+          <WrapPanel>
+            <Button x:Name="SaveReport" Content="Export engineering report" Click="ExportReportClick" Style="{StaticResource Primary}"/>
+            <Button Content="Print…" Click="PrintClick"/>
+            <Button Content="Provider capability matrix" Click="ProvidersClick" Style="{StaticResource LinkButton}"/>
+          </WrapPanel>
+        </StackPanel></Border>
+        <Border Style="{StaticResource Card}"><StackPanel>
+          <TextBlock Text="Backup and recovery" Style="{StaticResource Section}"/>
+          <TextBlock x:Name="RegistryLocation" Style="{StaticResource Note}"/>
+          <WrapPanel>
+            <Button Content="Create backup" Click="SaveBackupClick"/>
+            <Button Content="Export selected records" Click="ExportRecordsClick"/>
+            <Button Content="Import locations" Click="ImportRecordsClick"/>
+          </WrapPanel>
+          <TextBlock Text="Protected backups" Style="{StaticResource Label}"/>
+          <ComboBox x:Name="Copies" DisplayMemberPath="Name" AutomationProperties.Name="Development registry backups"/>
+          <WrapPanel>
+            <Button Content="Preview selected backup" Click="BackupPreviewClick"/>
+            <Button Content="Restore profiles and activation" Click="SettingsRestoreClick"/>
+          </WrapPanel>
+          <ListBox x:Name="ImportItems" SelectionMode="Extended" MaxHeight="215" Visibility="Collapsed" AutomationProperties.Name="Records to restore"/>
+          <WrapPanel x:Name="ImportActions" Visibility="Collapsed">
+            <Button Content="Select all" Click="ChooseAllClick"/>
+            <Button Content="Restore selected locations" Click="RestoreRecordsClick"/>
+          </WrapPanel>
+          <TextBox x:Name="RegistryHistory" Style="{StaticResource Output}" MaxHeight="170" AutomationProperties.Name="Registry change history"/>
+          <WrapPanel>
+            <Button Content="COG settings recovery" Click="RecoveryClick" Style="{StaticResource LinkButton}"/>
+            <Button Content="Installation Center" Click="SetupClick" Style="{StaticResource LinkButton}"/>
+          </WrapPanel>
+        </StackPanel></Border>
+      </StackPanel>
+    </Grid>
+  </StackPanel>
+</UserControl>

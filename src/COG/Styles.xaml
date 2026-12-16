@@ -11,6 +11,8 @@
   <SolidColorBrush x:Key="OnAccent" Color="#072830"/>
   <SolidColorBrush x:Key="Blue" Color="#86B8FF"/>
   <SolidColorBrush x:Key="Warn" Color="#FFD394"/>
+  <SolidColorBrush x:Key="Passed" Color="#70E6AC"/>
+  <SolidColorBrush x:Key="Failed" Color="#FFA39F"/>
   <SolidColorBrush x:Key="Active" Color="#113943"/>
   <SolidColorBrush x:Key="Hover" Color="#20384F"/>
   <Style TargetType="Window">

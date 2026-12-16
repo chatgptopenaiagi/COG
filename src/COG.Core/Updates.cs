@@ -67,13 +67,15 @@ public static class Updates
         if(!authorized || !preview.Supported || !release.NewerThan(install.Version) || settings.CodexPath!=install.Path)
             throw new InvalidOperationException("Request an update check and approve the proposed command.");
         var candidate=Discovery.Classify(install.Path,"Update") ?? throw new InvalidOperationException();
-        var now=await Discovery.Verify(candidate,settings,token);
+        var now=await Discovery.Verify(candidate,settings,token,automatic:true);
         if(!now.Install.Eligible || now.Install.Channel!=install.Channel || CapabilityEngine.Identity(now.Install,now.Help)!=capabilities.Identity ||
             await Channel(now.Install,capabilities,token)!=preview) throw new InvalidOperationException("Installation changed. Revalidate compatibility.");
         var info=install.Channel==Distribution.Npm
             ? Processes.Tool(preview.Program,["install","-g","@openai/codex@latest"])
             : Processes.Codex(settings,true,"update");
         info.WorkingDirectory=Environment.SystemDirectory;
+        if(install.Channel==Distribution.Npm)
+            Processes.PinNode(info,Path.GetDirectoryName(LauncherIdentity.WrapperNode(preview.Program))!);
         info.CreateNoWindow=false;
         if(install.Channel==Distribution.Standalone)
             foreach(var key in new[]{"CODEX_MANAGED_BY_NPM","CODEX_MANAGED_BY_BUN","CODEX_MANAGED_BY_PNPM","CODEX_MANAGED_BY_VITE_PLUS"})

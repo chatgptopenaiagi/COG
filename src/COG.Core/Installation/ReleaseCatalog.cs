@@ -17,16 +17,16 @@ public sealed partial class ReleaseCatalog(PackageTransport transport) : IReleas
         [ToolId.Git]=("git-for-windows/git",@"^MinGit-[0-9.]+-64-bit\.zip$","v"),
         [ToolId.CMake]=("Kitware/CMake",@"^cmake-[\w.+-]+-windows-x86_64\.zip$","v"),
         [ToolId.Ninja]=("ninja-build/ninja",@"^ninja-win\.zip$","v"),
-        [ToolId.Java]=("adoptium/temurin21-binaries",@"^OpenJDK21U-jdk_x64_windows_hotspot_[\w.+-]+\.zip$","jdk-"),
         [ToolId.Kotlin]=("JetBrains/kotlin",@"^kotlin-compiler-[\d.]+\.zip$","v"),
         [ToolId.Cog]=("chatgptopenaiagi/COG",@"^COG-Setup-[0-9.]+-win-x64\.exe$","v")
     };
     public async Task<PackageRelease> Resolve(ToolId id,string version,SourceKind source,bool preview,CancellationToken cancel)
     {
         if(Tools.Platform!="x64")throw new PlatformNotSupportedException("The private package catalog has been verified only for Windows x64.");
-        if(version.Length>0)Tools.Version(version,preview);
-        if(source==SourceKind.WinGet || id is ToolId.Python or ToolId.BuildTools or ToolId.Rust or ToolId.Cargo or ToolId.Dart or ToolId.Android or
-            ToolId.DotNet or ToolId.Go or ToolId.Sqlite or ToolId.Llvm or ToolId.Ollama)
+        if(version.Length>0 && !(id==ToolId.Java && source==SourceKind.Native && version==JdkLine(version)))Tools.Version(version,preview);
+        if(id==ToolId.BuildTools)return await BuildTools(version,cancel);
+        if(source==SourceKind.WinGet || id is
+            ToolId.Llvm or ToolId.Ollama)
             return await WindowsPackages.Resolve(id,version,cancel);
         return id switch
         {
@@ -35,6 +35,13 @@ public sealed partial class ReleaseCatalog(PackageTransport transport) : IReleas
             ToolId.Node=>await NodeRelease(version,preview,cancel),
             ToolId.Gradle=>await Gradle(version,cancel),
             ToolId.Flutter=>await Flutter(version,preview,cancel),
+            ToolId.Android=>await AndroidCli(version,cancel),
+            ToolId.Dart=>await Dart(version,cancel),
+            ToolId.Rust or ToolId.Cargo=>await Rust(version,cancel),
+            ToolId.Python=>await Python(version,cancel),
+            ToolId.DotNet=>await DotNet(version,cancel),
+            ToolId.Go=>await Go(version,cancel),
+            ToolId.Sqlite=>await SQLite(version,cancel),
             _=>await GithubRelease(id,version,preview,cancel)
         };
     }
@@ -103,9 +110,23 @@ public sealed partial class ReleaseCatalog(PackageTransport transport) : IReleas
         return new(ToolId.Node,version,"Node.js Windows ZIP",name,PackageFormat.Zip,[file],
             "https://nodejs.org/en/blog/release/v"+version,Date(item,"date"),BundledNpm:Value(item,"npm"));
     }
+    // Keep major Java lines independent. A project can ask for the current
+    // patch of an LTS line, or the user can request a complete release tag.
+    public static string JdkLine(string? version)=>version?.Split('.',2)[0] switch
+    {
+        "17"=>"17","21"=>"21","25"=>"25",_=>""
+    };
     async Task<PackageRelease> GithubRelease(ToolId id,string requested,bool preview,CancellationToken cancel)
     {
-        if(!github.TryGetValue(id,out var spec))throw new NotSupportedException("The selected component has no independent distribution.");
+        (string Repo,string Pattern,string Tag) spec;
+        if(id==ToolId.Java)
+        {
+            string line=requested.Length==0?"21":JdkLine(requested);
+            if(line=="")throw new NotSupportedException("Choose a Temurin JDK 17, 21 or 25 release, or select an installed Java.");
+            if(requested==line)requested="";
+            spec=("adoptium/temurin"+line+"-binaries",@"^OpenJDK"+line+@"U-jdk_x64_windows_hotspot_[\w.+-]+\.zip$","jdk-");
+        }
+        else if(!github.TryGetValue(id,out spec))throw new NotSupportedException("The selected component has no independent distribution.");
         string tag=spec.Tag+requested;
         if(id==ToolId.Git && requested.Length>0)
         {

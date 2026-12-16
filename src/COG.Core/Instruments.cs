@@ -144,6 +144,15 @@ public static class Infrastructure
     {
         var now=DateTimeOffset.UtcNow;
         if(!Discovery.ValidFile(path)) return new(name,"—","",InstrumentState.UNAVAILABLE,"Check PATH or registry","—","No matching executable.",now);
+        var product=name switch
+        {
+            "Git"=>ToolId.Git,"GitHub CLI"=>ToolId.GitHub,"Node.js"=>ToolId.Node,"NPM"=>ToolId.Npm,
+            "Python"=>ToolId.Python,"Java"=>ToolId.Java,_=>(ToolId?)null
+        };
+        bool safe=product is {} id?LauncherIdentity.CanProbe(id,path):DevelopmentSources.SafeFile(path) &&
+            DevelopmentSources.Ids(path!).Any(provider=>DevelopmentIdentity.Signed(provider,path!));
+        if(!safe)return new(name,"—",path!,InstrumentState.DEGRADED,"Review in Development",Architecture(path!),
+            "Location only. Review this program on the Tools page before running it.",now);
         var lines=await Discovery.Query(path!,token,args);
         string version=Version(string.Join("\n",lines));
         if(name=="CUDA" && Regex.Match(string.Join(" ",lines),@"\bV(\d+\.\d+\.\d+)") is {Success:true} cuda)version=cuda.Groups[1].Value;

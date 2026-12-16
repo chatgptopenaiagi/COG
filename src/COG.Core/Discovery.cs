@@ -31,7 +31,7 @@ public static class Discovery
             try
             {
                 string baseDir = dir.Trim().Trim('"');
-                if (!Path.IsPathFullyQualified(baseDir)) continue; // Never search the current project.
+                if (!DevelopmentSources.LocalPath(baseDir)) continue; // Never search a relative or network path.
                 path = Path.GetFullPath(Path.Combine(baseDir,name));
             }
             catch { continue; }
@@ -48,9 +48,9 @@ public static class Discovery
         var match = Regex.Match(text, @"\d+\.\d+(?:\.\d+)?");
         return Version.TryParse(match.Value, out var v) ? v : new(0,0);
     }
-    public static string? NodePath() => InstallStore.Preferred(ToolId.Node) ?? (LocalData.PrivateTools?null:OnPath("node.exe").Append(Path.Combine(Programs,"nodejs","node.exe")).FirstOrDefault(File.Exists));
-    public static string? NpmPath() => InstallStore.Preferred(ToolId.Npm) ?? (LocalData.PrivateTools?null:OnPath("npm.cmd").Append(Path.Combine(Programs,"nodejs","npm.cmd")).FirstOrDefault(File.Exists));
-    public static string? TerminalPath() => OnPath("wt.exe").Prepend(Path.Combine(Store,"wt.exe")).FirstOrDefault(File.Exists);
+    public static string? NodePath() => LauncherIdentity.Known(ToolId.Node);
+    public static string? NpmPath() => LauncherIdentity.Known(ToolId.Npm);
+    public static string? TerminalPath() => OnPath("wt.exe").Prepend(Path.Combine(Store,"wt.exe")).FirstOrDefault(LauncherIdentity.IsTerminal);
     public static InstrumentRow[] SystemTools(IEnumerable<string> packages,string? wt)
     {
         var rows=new List<InstrumentRow>();
@@ -87,6 +87,8 @@ public static class Discovery
         {
             var info = Processes.Tool(path,args);
             info.WorkingDirectory = Environment.SystemDirectory;
+            if(Path.GetFileNameWithoutExtension(path).Equals("npm",StringComparison.OrdinalIgnoreCase))
+                Processes.PinNode(info,Path.GetDirectoryName(LauncherIdentity.WrapperNode(path))!);
             info.StandardOutputEncoding = System.Text.Encoding.UTF8;
             var result = await Processes.Run(info,5,token);
             token.ThrowIfCancellationRequested();
@@ -131,8 +133,12 @@ public static class Discovery
         foreach (var group in locations.Where(l=>ValidFile(l.Path)).GroupBy(l=>l.Path,Paths).Take(12))
         {
             token.ThrowIfCancellationRequested();
-            var version = await ProbeShell(group.Key,token);
             string source = string.Join(", ",group.Select(l=>l.Source).Distinct());
+            if(!LauncherIdentity.CanProbe(ToolId.PowerShell,group.Key))
+            {
+                result.Add(new(group.Key,"",false,source,Detail:LauncherIdentity.Review));continue;
+            }
+            var version = await ProbeShell(group.Key,token);
             string actual = version.Actual;
             bool alias = IsAlias(group.Key);
             if (version.Major < 1 || (alias && IsAlias(actual)))
@@ -146,7 +152,7 @@ public static class Discovery
                 result[existing] = old with {Source=old.Source+", "+source, Alias=alias ? group.Key : old.Alias};
                 continue;
             }
-            if (alias && (await ProbeShell(actual,token)).Version != version.Version)
+            if (alias && (!LauncherIdentity.CanProbe(ToolId.PowerShell,actual) || (await ProbeShell(actual,token)).Version != version.Version))
             {
                 result.Add(new(group.Key,version.Version,false,source,Detail:"Alias target not executable.")); continue;
             }
@@ -263,7 +269,11 @@ public static class Discovery
         {
             string manifest=Path.Combine(path,"@openai","codex","package.json");
             if (Package(manifest) is {} package)
+            {
+                if(npmVersion==package.Version)
+                    foreach(var folder in await prefix)LauncherIdentity.RecordGlobal(folder,path,npmVersion);
                 candidates.Add(new(package.Bin,npmVersion == package.Version ? "npm root -g + npm list -g" : "npm root -g",Distribution.Npm,manifest));
+            }
         }
         foreach (var row in await (packages ?? Packages(token)))
         {
@@ -279,18 +289,40 @@ public static class Discovery
         copy.UseMxcSandbox=false;
         return copy;
     }
-    public static async Task<(Installation Install,string Help)> Verify(Candidate item,Settings settings,CancellationToken token)
+    public static async Task<(Installation Install,string Help)> Verify(Candidate item,Settings settings,CancellationToken token,
+        bool firstRun=false,bool automatic=false,Action<string>? retrying=null)
     {
         var probe=ProbeSettings(settings,item.Path);
         Installation Result(bool ok,string version,string reason) =>
             new(item.Path,version,ok,item.Source,item.Channel,reason,item.Package,item.Alias);
         try
         {
-            var version=await Processes.Run(Processes.Codex(probe,false,"--version"),5,token);
+            if(automatic && !LauncherIdentity.CanProbe(ToolId.Codex,item.Path))
+                return (Result(false,"",LauncherIdentity.Review),"");
+            if(automatic && probe.PowerShellPath!="" && !LauncherIdentity.CanProbe(ToolId.PowerShell,probe.PowerShellPath))
+                probe.PowerShellPath="";
+            // Only a freshly staged, publisher-verified runtime gets a cold-start
+            // retry. Keep the entry point read-locked for both calls. Discovery
+            // of arbitrary existing candidates retains its short time budget.
+            using var pin=firstRun?File.OpenRead(item.Path):null;
+            async Task<CommandResult> Read(string option,int seconds)
+            {
+                var info=Processes.Codex(probe,false,option);
+                if(!firstRun)return await Processes.Run(info,seconds,token);
+                ToolActivation.Minimal(info);
+                ProbeEnvironment.Isolate(info,probe.CodexHome);
+                var result=await Processes.Run(info,25,token);
+                token.ThrowIfCancellationRequested();
+                if(!result.TimedOut)return result;
+                retrying?.Invoke(option);
+                await Task.Delay(750,token);
+                return await Processes.Run(info,60,token);
+            }
+            var version=await Read("--version",5);
             token.ThrowIfCancellationRequested();
             string? number=CapabilityEngine.VersionOf(version);
             if(number==null) return (Result(false,"",version.TimedOut ? "Version timed out" : "Not a working Codex CLI"),"");
-            var help=await Processes.Run(Processes.Codex(probe,false,"--help"),6,token);
+            var help=await Read("--help",6);
             token.ThrowIfCancellationRequested();
             if (help.ExitCode!=0 || !CapabilityEngine.Usage(help.Output))
                 return (Result(false,number,help.TimedOut?"Help timed out":"Unrecognized command help"),"");
@@ -318,7 +350,7 @@ public static class Discovery
             {
                 if(!seen.Add(item.Path) || seen.Count>20) continue;
                 token.ThrowIfCancellationRequested();
-                var (install,help)=await Verify(item,settings,token);
+                var (install,help)=await Verify(item,settings,token,automatic:true);
                 if (install.Eligible && !results.Any(x=>x.Eligible)) found?.Invoke(install,help);
                 results.Add(install);
             }

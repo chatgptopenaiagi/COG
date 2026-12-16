@@ -99,7 +99,7 @@
         <ComboBox x:Name="Channel" Width="184" SelectedIndex="0" AutomationProperties.Name="Package preference">
           <ComboBoxItem Content="Private by default"/><ComboBoxItem Content="Codex via npm"/><ComboBoxItem Content="WinGet where available"/>
         </ComboBox>
-        <TextBox x:Name="VersionText" Width="147" AutomationProperties.Name="Requested version" ToolTip="Enter an exact release version or leave blank for stable"/>
+        <TextBox x:Name="VersionText" Width="147" AutomationProperties.Name="Requested version" ToolTip="Enter an exact release version or leave blank for stable. For Java, 17, 21 or 25 selects the latest patch of that JDK."/>
         <CheckBox x:Name="AllowPreview" Content="Allow preview" Margin="7,5"/>
       </WrapPanel>
       <TextBlock x:Name="VersionInfo" Style="{StaticResource Note}" Margin="0,9,0,10"/>

@@ -22,9 +22,9 @@ public partial class MainWindow
     {
         var current=HostChoice.SelectedItem?.ToString();
         List<string> hosts=["Automatic"];
-        if(shell!=null)hosts.Add("PowerShell");
-        if(File.Exists(Processes.CommandPrompt) && !settings.CodexPath.EndsWith(".ps1",StringComparison.OrdinalIgnoreCase))hosts.Add("CommandPrompt");
-        if(terminal!=null && !settings.CodexPath.EndsWith(".ps1",StringComparison.OrdinalIgnoreCase))hosts.Add("WindowsTerminal");
+        if(LauncherShell!="")hosts.Add("PowerShell");
+        if(File.Exists(Processes.CommandPrompt) && !SelectedLauncherPath.EndsWith(".ps1",StringComparison.OrdinalIgnoreCase))hosts.Add("CommandPrompt");
+        if(terminal!=null && !SelectedLauncherPath.EndsWith(".ps1",StringComparison.OrdinalIgnoreCase))hosts.Add("WindowsTerminal");
         HostChoice.ItemsSource=hosts;
         string pick=firstRun||current==null?settings.TerminalHost:current;
         HostChoice.SelectedIndex=Math.Max(0,hosts.IndexOf(pick));
@@ -32,22 +32,26 @@ public partial class MainWindow
     private void ResetAccess()
     {
         AutoReview.IsChecked=Bypass.IsChecked=false;
-        if(caps==null)return;
-        var defaults=LaunchPlan.Defaults(caps);
-        Choices(SandboxChoice,caps.Sandboxes,defaults.Sandbox);
-        Choices(ApprovalChoice,caps.Approvals,defaults.Approval);
+        if(LauncherCapabilities is not {} active)
+        {
+            Choices(SandboxChoice,[],"");Choices(ApprovalChoice,[],"");return;
+        }
+        var defaults=LaunchPlan.Defaults(active);
+        Choices(SandboxChoice,active.Sandboxes,defaults.Sandbox);
+        Choices(ApprovalChoice,active.Approvals,defaults.Approval);
     }
     private void ApplyCapabilities(bool initialize)
     {
         bool old=filling;filling=true;
         try
         {
-            bool supports(string name)=>caps?.Option(name)==true;
-            bool has(string name)=>caps?.Has(name)==true;
+            var active=LauncherCapabilities;
+            bool supports(string name)=>active?.Option(name)==true;
+            bool has(string name)=>active?.Has(name)==true;
             string model=initialize?settings.Model:ModelBox.Text;
             string profile=initialize?settings.CodexProfile:ProfileBox.Text;
             ModelBox.IsEnabled=supports("--model");
-            ModelBox.ItemsSource=caps?.Models.Select(m=>m.Name).ToArray();
+            ModelBox.ItemsSource=active?.Models.Select(m=>m.Name).ToArray();
             ModelBox.Text=ModelBox.IsEnabled?model:"";
             ProfileBox.IsEnabled=supports("--profile");
             ProfileBox.Text=ProfileBox.IsEnabled?profile:"";
@@ -60,19 +64,21 @@ public partial class MainWindow
             AutoReview.Visibility=ShowIf(supports("--approve-for-me"));
             if(!supports("--approve-for-me"))AutoReview.IsChecked=false;
             if(!supports("--dangerously-bypass-approvals-and-sandbox"))Bypass.IsChecked=false;
-            MxcChoice.IsEnabled=InspectPermission.IsEnabled=has("sandbox probe");
+            MxcChoice.IsEnabled=InspectPermission.IsEnabled=caps?.Has("sandbox probe")==true;
             HomeResume.IsEnabled=ResumeButton.IsEnabled=has("resume");
             ForkButton.IsEnabled=has("fork");LastButton.IsEnabled=has("resume --last");
             RefreshSessions.IsEnabled=has("thread/list");
             SessionIdBox.IsEnabled=has("resume id") || has("fork id");
-            PluginButton.IsEnabled=has("plugin json");McpButton.IsEnabled=has("mcp json");
-            FeatureButton.IsEnabled=has("features list");
-            ConfigureAuth();SetHosts();
+            PluginButton.IsEnabled=caps?.Has("plugin json")==true;McpButton.IsEnabled=caps?.Has("mcp json")==true;
+            FeatureButton.IsEnabled=caps?.Has("features list")==true;
+            ConfigureAuth();SetHosts();DevelopmentPane.RefreshGuidance();ApplyScopeOptions();
             string effort=Value(EffortChoice);
             if(initialize || firstRun && effort=="" && model==settings.Model)effort=settings.Reasoning;
             UpdateEfforts(effort);
-            LaunchLimit.Text=caps==null?"Check the Codex executable to discover available options.":
+            LaunchLimit.Text=active==null?"Check the Codex executable to discover available options.":
                 "Blank model and profile fields use Codex defaults. Listed models come from the CLI bundle. Account support can vary.";
+            if(boundLaunch!=null)LaunchLimit.Text="Development selection • "+boundLaunch.Installation.Path+
+                "\nSettings, sign-in and updates still use the standard CLI. "+LaunchLimit.Text;
             var missing=new List<string>();
             if(!ModelBox.IsEnabled)missing.Add("model");
             if(!ProfileBox.IsEnabled)missing.Add("profile");
@@ -90,8 +96,8 @@ public partial class MainWindow
     }
     private void UpdateEfforts(string desired)
     {
-        var matching=caps?.Models.FirstOrDefault(m=>m.Name==ModelBox.Text);
-        bool supported=matching?.Efforts.Length>0 && caps?.Has("reasoning")==true;
+        var matching=LauncherCapabilities?.Models.FirstOrDefault(m=>m.Name==ModelBox.Text);
+        bool supported=matching?.Efforts.Length>0 && LauncherCapabilities?.Has("reasoning")==true;
         EffortChoice.IsEnabled=supported;
         Choices(EffortChoice,supported?matching!.Efforts:[],desired,supported?"Use model default":"Select a listed model");
     }
@@ -102,8 +108,8 @@ public partial class MainWindow
         if(sender==AutoReview && AutoReview.IsChecked==true)Bypass.IsChecked=false;
         bool bypass=settings.ExpertMode && Bypass.IsChecked==true;
         bool automatic=settings.ExpertMode && AutoReview.IsChecked==true;
-        SandboxChoice.IsEnabled=!bypass && !automatic && caps?.Sandboxes.Length>0;
-        ApprovalChoice.IsEnabled=!bypass && !automatic && caps?.Approvals.Length>0;
+        SandboxChoice.IsEnabled=!bypass && !automatic && LauncherCapabilities?.Sandboxes.Length>0;
+        ApprovalChoice.IsEnabled=!bypass && !automatic && LauncherCapabilities?.Approvals.Length>0;
         AccessText.Text=bypass?"All sandbox and approval checks will be bypassed. Use only in an externally isolated environment.":
             automatic?"Codex uses workspace write with automatic review of approval requests.":
             LaunchPlan.ExplainSandbox(Value(SandboxChoice))+" "+LaunchPlan.ExplainApproval(Value(ApprovalChoice));
@@ -113,6 +119,8 @@ public partial class MainWindow
     {
         if(!configured)return;
         SessionFolder.Text="Current project   "+WorkingPath.Text;
+        DevelopmentPane.ProjectChanged(ProjectPath);
+        ReloadDevelopmentScope();
         SchedulePreview();
     }
     private void SchedulePreview()
@@ -123,13 +131,13 @@ public partial class MainWindow
     }
     private Settings LaunchSettings(SessionAction action)
     {
-        var copy=settings.Snapshot();
+        var copy=DevelopmentLaunch.ForLaunch(settings,developmentScope);
         copy.WorkingDirectory=WorkingPath.Text.Trim().Trim('"');
         copy.Model=action==SessionAction.New && ModelBox.IsEnabled?ModelBox.Text.Trim():"";
         copy.CodexProfile=action==SessionAction.New && ProfileBox.IsEnabled && settings.ExpertMode?ProfileBox.Text.Trim():"";
         copy.Reasoning=action==SessionAction.New && settings.ExpertMode && EffortChoice.IsEnabled?Value(EffortChoice):"";
-        copy.NoAlternateScreen=NoAlternate.IsEnabled && NoAlternate.IsChecked==true && (action==SessionAction.New || caps?.Has(action.ToString().ToLowerInvariant()+" --no-alt-screen")==true);
-        copy.UseMxcSandbox=action==SessionAction.New && settings.UseMxcSandbox && Value(SandboxChoice)=="workspace-write" && caps?.Has("sandbox probe")==true &&
+        copy.NoAlternateScreen=NoAlternate.IsEnabled && NoAlternate.IsChecked==true && (action==SessionAction.New || LauncherCapabilities?.Has(action.ToString().ToLowerInvariant()+" --no-alt-screen")==true);
+        copy.UseMxcSandbox=action==SessionAction.New && settings.UseMxcSandbox && Value(SandboxChoice)=="workspace-write" && LauncherCapabilities?.Has("sandbox probe")==true &&
             Bypass.IsChecked!=true && AutoReview.IsChecked!=true;
         return copy;
     }
@@ -145,10 +153,15 @@ public partial class MainWindow
     }
     private async Task<LaunchPlan> Plan(SessionAction action,string id="",bool last=false)
     {
-        var set=caps??throw new InvalidOperationException("No verified Codex command is selected.");
+        var set=LauncherCapabilities??throw new InvalidOperationException("No verified Codex command is selected.");
         var copy=LaunchSettings(action);
         var options=Options(action,id,last);
-        return await Task.Run(()=>LaunchPlan.Create(copy,set,options)).WaitAsync(TimeSpan.FromSeconds(5));
+        var scope=developmentScope;
+        return await Task.Run(()=>
+        {
+            var plan=LaunchPlan.Create(copy,set,options);
+            return scope==null?plan:plan.WithEnvironment(scope);
+        }).WaitAsync(TimeSpan.FromSeconds(5));
     }
     private async Task Preview(bool expand,bool copy=false)
     {
@@ -158,7 +171,7 @@ public partial class MainWindow
             var plan=await Plan(SessionAction.New);
             if(sequence!=previewRevision || closing)return;
             CommandLine.Text="codex "+string.Join(" ",plan.Arguments.Select(Processes.QuotePs));
-            ProjectHint.Text="Your terminal stays open when you close COG.";
+            ProjectHint.Text=ScopeMessage();
             TerminalPreview.Text=plan.CopyCommand;
             if(expand)TerminalPreview.Visibility=Visibility.Visible;
             if(copy)Copy(plan.CopyCommand,"PowerShell command copied.");
@@ -166,9 +179,9 @@ public partial class MainWindow
         catch
         {
             if(sequence!=previewRevision)return;
-            CommandLine.Text=cli==null?"Checking Codex CLI…":"Check the folder, selected terminal and launch options.";
+            CommandLine.Text=LauncherCli==null?"Checking Codex CLI…":"Check the folder, selected terminal and launch options.";
             TerminalPreview.Clear();
-            if(cli!=null)ProjectHint.Text="Check the project path and launch options.";
+            if(LauncherCli!=null)ProjectHint.Text="Check the project path and launch options.";
         }
     }
     private async void PreviewTerminalClick(object sender,RoutedEventArgs e)=>await Preview(true);
@@ -189,7 +202,7 @@ public partial class MainWindow
                 {
                     foreach(var item in Discovery.QuickCandidates(copy.CodexPath,copy.CodexHome).DistinctBy(x=>x.Path,StringComparer.OrdinalIgnoreCase))
                     {
-                        var probe=await Discovery.Verify(item,copy,timeout.Token);
+                        var probe=await Discovery.Verify(item,copy,timeout.Token,automatic:true);
                         if(probe.Install.Eligible)return probe;
                     }
                     throw new InvalidOperationException();
@@ -204,7 +217,7 @@ public partial class MainWindow
         var resultNow=await Task.Run(async ()=>
         {
             var item=Discovery.Classify(snapshot.CodexPath,"Launch")??throw new InvalidOperationException();
-            var value=await Discovery.Verify(item,snapshot,lifetime.Token);
+            var value=await Discovery.Verify(item,snapshot,lifetime.Token,automatic:true);
             return (value.Install,value.Help,Identity:value.Install.Eligible?CapabilityEngine.Identity(value.Install,value.Help):"");
         }).WaitAsync(TimeSpan.FromSeconds(13));
         if(!resultNow.Install.Eligible || cli?.Path!=previous.Path || closing)
@@ -228,15 +241,23 @@ public partial class MainWindow
         preparingLaunch=true;
         try
         {
-            if(!await VerifyForAction())return;
+            if(!await VerifyLauncher())return;
+            var selected=LauncherCli;
             var plan=await Plan(action,id,last);
             string label=action switch {SessionAction.Resume=>"Resume a session",SessionAction.Fork=>"Fork a session",_=>"Open Codex CLI"};
             string explanation=plan.Explanation;
+            if(boundLaunch!=null)explanation+="\nLauncher   "+boundLaunch.Installation.Path;
             if(action!=SessionAction.New)explanation+=" Saved working roots and permissions are left to Codex.";
             string preview="codex "+string.Join(" ",plan.Arguments.Select(Processes.QuotePs));
             if(!Confirm($"{label} in a separate terminal?\n\n{plan.Start.WorkingDirectory}\n\n{preview}\n\n{explanation}\n\nNo Windows elevation is requested."))return;
             if(plan.Sensitive && !Confirm("Confirm this one-time access choice.\n\n"+explanation))return;
             if(closing || updateInProgress)return;
+            if(selected?.Path!=LauncherCli?.Path || selected?.Version!=LauncherCli?.Version ||
+               !ReferenceEquals(plan.Environment,developmentScope) || !StringComparer.OrdinalIgnoreCase.Equals(ProjectPath,plan.Start.WorkingDirectory))
+            {
+                StatusBar.Text="Launch selection changed. Review it and try again.";return;
+            }
+            if(plan.Environment!=null && !await RevalidateScope(plan.Environment))return;
             var process=await Task.Run(()=>Process.Start(plan.Start));
             if(process==null)throw new InvalidOperationException();
             process.Dispose();ResetAccess();SchedulePreview();
@@ -321,22 +342,29 @@ public partial class MainWindow
     private async void OpenFolderClick(object sender,RoutedEventArgs e)=>await OpenFolder(ProjectPath);
     private async void OpenTerminalClick(object sender,RoutedEventArgs e)
     {
+        try{if(await ConfirmScope())await DevelopmentTerminal(developmentScope,null);}
+        catch{Error("Choose an accessible folder and an available terminal. Check the selected development tools.");}
+    }
+    internal async Task DevelopmentTerminal(ScopedEnvironment? scope,HostMode? host)
+    {
         string directory=ProjectPath;
-        try
-        {
+            var selectedShell=scope?.Tools.FirstOrDefault(t=>t.Id=="powershell")?.Path??shell?.Path;
+            if(scope!=null)await Task.Run(()=>scope.Recheck(lifetime.Token),lifetime.Token);
             if(!Path.IsPathFullyQualified(directory) || !await Task.Run(()=>Directory.Exists(directory)).WaitAsync(TimeSpan.FromSeconds(5)))throw new DirectoryNotFoundException();
-            var info=SelectedHost switch {
-                HostMode.WindowsTerminal when terminal!=null && !directory.Contains(';')=>Processes.StartInfo(terminal,"-w","new","new-tab","-d",directory),
+            var info=(host??SelectedHost) switch {
+                HostMode.WindowsTerminal when terminal!=null && !directory.Contains(';')=>Processes.StartInfo(terminal,"-w","new","new-tab","--inheritEnvironment","-d",directory),
                 HostMode.WindowsTerminal=>throw new InvalidOperationException(),
                 HostMode.CommandPrompt=>Processes.StartInfo(Processes.CommandPrompt,"/d"),
-                _ when shell!=null=>Processes.StartInfo(shell.Path,"-NoLogo","-NoProfile"),
+                _ when selectedShell!=null=>Processes.StartInfo(selectedShell,"-NoLogo","-NoProfile"),
+                HostMode.PowerShell=>throw new InvalidOperationException("Select an available PowerShell installation."),
                 _=>Processes.StartInfo(Processes.CommandPrompt,"/d")
             };
             info.CreateNoWindow=false;info.WorkingDirectory=directory;
-            await Task.Run(()=>Process.Start(info)?.Dispose());
+            Processes.PrepareConsole(info);
+            scope?.Apply(info);
+            if(closing || ProjectPath!=directory)throw new OperationCanceledException();
+            await Task.Run(()=>{using var terminalProcess=Process.Start(info)??throw new InvalidOperationException();});
             Event(Activity.TerminalOpened,"Project terminal opened.");
-        }
-        catch{Error("Choose an accessible folder and an available terminal.");}
     }
 
     private string? nextCursor;
@@ -348,14 +376,18 @@ public partial class MainWindow
     }
     private async Task ListSessions(string? cursor)
     {
-        if(caps is not {} snapshot || !snapshot.Has("thread/list"))
+        var scope=developmentScope;
+        if(LauncherCapabilities is not {} snapshot || !snapshot.Has("thread/list"))
         {
             SessionNote.Text="Use the official picker. This CLI has no verified stdio session listing.";return;
         }
-        var copy=settings.Snapshot();
+        if(scope!=null && !await RevalidateScope(scope))return;
+        var copy=DevelopmentLaunch.ForLaunch(settings,scope);
         SessionNote.Text="Requesting saved sessions from Codex…";
         await Check(Instrument.Sessions,18,token=>SessionInventory.List(copy,snapshot,cursor,token),page=>
         {
+            if(!ReferenceEquals(scope,developmentScope) || LauncherCapabilities?.Path!=snapshot.Path)
+                return (InstrumentState.CANCELLED,"The launcher changed. Refresh sessions.");
             ClearInventory();
             SessionList.ItemsSource=page.Sessions;
             nextCursor=page.Next;

@@ -23,7 +23,7 @@ public partial class MainWindow
         {
             if(item?.Eligible==true)
                 table[id]=new(id,Health.Verified,item.Version,item.Path,item.Channel is Distribution.Npm or Distribution.WindowsPackage?
-                    Ownership.PackageManager:Ownership.UserManaged,item.Detail,Verified:DateTimeOffset.UtcNow,Source:item.Source);
+                    Ownership.PackageManager:SetupInspection.Owner(item.Path),item.Detail,Verified:DateTimeOffset.UtcNow,Source:item.Source);
         }
         Add(ToolId.Codex,cli);Add(ToolId.PowerShell,shell);
         return table;
@@ -70,10 +70,12 @@ public partial class MainWindow
     }
     internal async Task InstallationChanged(IEnumerable<ToolId> ids)
     {
+        DevelopmentPane.InvalidateScan();
         var changed=ids.ToArray();
         if(changed.Contains(ToolId.Codex))settings.CodexPath=CodexPathBox.Text=InstallStore.Preferred(ToolId.Codex)??"";
         if(changed.Contains(ToolId.PowerShell))settings.PowerShellPath=PowerShellPathBox.Text=InstallStore.Preferred(ToolId.PowerShell)??"";
         await Refresh(true);
+        ReloadDevelopmentScope();
     }
     internal async Task HandoffSetup(string setup,Payload payload)
     {

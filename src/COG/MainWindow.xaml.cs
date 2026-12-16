@@ -71,7 +71,7 @@ public partial class MainWindow : Window
         Deactivated+=(_,_)=>HideSecret();
         Closing+=(_,_)=>{
             closing=true;revision++;monitor.Stop();previewTimer.Stop();browserTimer.Stop();
-            SetupPane.Stop();AdapterPane.Stop();
+            SetupPane.Stop();AdapterPane.Stop();DevelopmentPane.Stop();loadingScope?.Cancel();
             lifetime.Cancel();readiness.Dispose();login.Dispose();HideSecret();ClearClipboard();SecretInput.Clear();
             try{startup.Complete();}catch{}
         };
@@ -147,6 +147,7 @@ public partial class MainWindow : Window
         if(idx==1)SchedulePreview();
         if(idx==2 || idx==4)_=RefreshProcesses();
         if(idx==3)RefreshProjects();
+        if(idx==6)DevelopmentPane.Begin();
         if(idx==6 && infrastructure==null && readiness[Instrument.Infrastructure].State!=InstrumentState.DISCOVERING)_=CheckInfrastructure();
         if(idx==8 && readiness[Instrument.Guardian].State!=InstrumentState.DISCOVERING)_=CheckGuardian();
         if(idx==9)RefreshBackups();
@@ -168,7 +169,7 @@ public partial class MainWindow : Window
         settings.ExpertMode=expert;
         for(int i=6;i<Navigation.Items.Count;i++)
             ((ListBoxItem)Navigation.Items[i]).Visibility=ShowIf(i is 6 or 12 or 14 or 15||expert);
-        SetupPane.Mode(expert);
+        SetupPane.Mode(expert);DevelopmentPane.Mode(expert);LegacyInventory.Visibility=ShowIf(expert);
         ExpertTerminal.Visibility=ExpertSettings.Visibility=ShowIf(expert);
         ResetAccess();
     }
@@ -176,7 +177,7 @@ public partial class MainWindow : Window
     {
         if(!configured || filling)return;
         settings.DarkTheme=ThemeChoice.IsChecked==true;
-        ApplyTheme(); RenderState();RenderInstruments();
+        ApplyTheme(); RenderState();RenderInstruments();DevelopmentPane.ThemeChanged();
     }
     private void ApplyTheme()
     {
@@ -185,6 +186,7 @@ public partial class MainWindow : Window
             ("ControlSurface","#182D44","#E5EEF9"),("Field","#0A1829","#FAFCFF"),("Line","#29405A","#C7D6E4"),
             ("Ink","#F3F8FC","#122941"),("Muted","#A9BED4","#4B637A"),("Accent","#52E6D0","#006F68"),
             ("OnAccent","#072830","#FFFFFF"),("Blue","#86B8FF","#225BA3"),("Warn","#FFD394","#8A4900"),
+            ("Passed","#70E6AC","#146642"),("Failed","#FFA39F","#A21E22"),
             ("Active","#113943","#D9F3F0"),("Hover","#20384F","#E2ECF7")];
         foreach(var (key,dark,light) in colors)
             Application.Current.Resources[key]=new SolidColorBrush((Color)ColorConverter.ConvertFromString(settings.DarkTheme?dark:light));
@@ -198,19 +200,21 @@ public partial class MainWindow : Window
             InstrumentState.DISCOVERING=>"CHECKING CODEX",InstrumentState.NOT_CHECKED=>"STARTING",
             InstrumentState.CANCELLED=>"CHECK CANCELLED",_=>"CODEX NEEDS ATTENTION"
         };
-        ReadyLabel.Text=cli==null?status:"CODEX CLI READY";
-        ReadyDot.Fill=new SolidColorBrush(cli==null?Color.FromRgb(255,204,129):Color.FromRgb(82,230,208));
-        FooterVersion.Text=cli==null?"COG 3.0":"Codex CLI "+cli.Version;
+        var launcher=LauncherCli;
+        ReadyLabel.Text=launcher==null?status:boundLaunch!=null?"PROJECT CLI READY":"CODEX CLI READY";
+        ReadyDot.Fill=new SolidColorBrush(launcher==null?Color.FromRgb(255,204,129):Color.FromRgb(82,230,208));
+        FooterVersion.Text=launcher==null?"COG 3.0":"Codex CLI "+launcher.Version;
         object Item(Instrument key,string name,string? value)
         {
             var state=readiness[key].State;
             return new { Name=name,Value=value??(state switch
                 {InstrumentState.NOT_CHECKED=>"Not checked",InstrumentState.DISCOVERING=>"Checking…",
                  InstrumentState.CANCELLED=>"Cancelled",InstrumentState.AUTH_REQUIRED=>"Sign in",_=>"Unavailable"}),
-                Brush=Paint(state==InstrumentState.AVAILABLE || key==Instrument.Codex && cli!=null ? "Accent" :
+                Brush=Paint(state==InstrumentState.AVAILABLE || key==Instrument.Codex && launcher!=null ? "Accent" :
                 state is InstrumentState.DISCOVERING or InstrumentState.NOT_CHECKED?"Muted":"Warn") };
         }
-        HomeStatus.ItemsSource=new[]{Item(Instrument.Codex,"Codex CLI",cli?.Version),Item(Instrument.PowerShell,"PowerShell",shell?.Version),
+        HomeStatus.ItemsSource=new[]{Item(Instrument.Codex,"Codex CLI",launcher?.Version),Item(Instrument.PowerShell,"PowerShell",
+            developmentScope?.Tools.FirstOrDefault(t=>t.Id=="powershell")?.Version??shell?.Version),
             Item(Instrument.Authentication,"Sign-in",auth?.State switch {AuthState.ChatGpt=>"ChatGPT",AuthState.ApiKey=>"API key",AuthState.Unauthenticated=>"Sign in",_=>null}),
             Item(Instrument.Browser,"Browser",browser==null?null:DeviceBrowserLabel.Text)};
         var selected=(StateList.SelectedItem as InstrumentStatus)?.Instrument;
