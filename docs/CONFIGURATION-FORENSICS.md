@@ -1,15 +1,41 @@
-# Configuration preservation investigation
+# Where COG keeps data
 
-The original preservation hash mismatch remains a recorded fact. The working Codex configuration was not byte-identical throughout engineering. No current configuration was restored, replaced or rewritten to obtain a passing check.
+COG uses two separate directories. Your **COG profile** holds the companion's preferences and installation records. Your **Codex home** belongs to the official CLI. Restoring a COG preference does not restore a Codex account, past conversation or global permission policy.
 
-The only content difference is `tui.model_availability_nux."gpt-6.1-sol"`, from `1` to `3`. Replacing that single nonsecret integer in memory reproduces the original SHA-256 exactly. Model selection, reasoning effort, screen-reader detection, project trust and every other byte are identical. There was no independent original byte snapshot: the earlier installer records contain a reliable fingerprint, and the reconstructed bytes match it. The reproducible read-only investigation is `scripts/investigate-guardian-config.ps1`; sanitized metadata, hashes and evidence are in [the structured report](verification/guardian-config-investigation.json).
+## COG profile
 
-Official Codex 0.169.0 [startup code](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/tui/src/app/startup_prompts.rs) increments this counter when showing a model-availability tooltip. It controls presentation, not the selected model, authentication, trust or sandbox permissions. Local Codex logs record two interactive TUI startups at 11:35:15 and 11:36:51 UTC. The second startup aligns with the file modification at 11:36:51.053042 UTC. Its still-running process and PowerShell parent match the saved human-validation COG PID and workspace. That validation profile selected the owner's working Codex home, whereas automated authentication acceptance used a separate authorized home.
+The default root is `%LOCALAPPDATA%\COG`. Starting the executable from another folder, including from the portable ZIP, still uses this profile. For a separate local test profile, launch COG with `--profile` and an absolute directory. This selects COG storage only. Choose a separate Codex home as well if your test requires account isolation.
 
-The converging evidence attributes the counter update to official Codex terminal startup associated with the COG human-validation launch. It was not a COG recovery write. It is not described as unrelated to the COG launch. No historical OS file-write audit or intermediate counter value of two was captured; the identity of the person who opened the terminal is not asserted. There is no demonstrated configuration damage, and no repair is necessary for this presentation counter. Existing configuration remains intact in its current state. The separate default-backend workspace-write failure predates this counter change and is addressed by the explicit, verified MXC preference.
+| Relative location | Information and retention |
+|---|---|
+| `settings.json` | Readable preferences including selected local paths. Schema 3. Treat this file as personal. |
+| `settings-backups` | Timestamped current-user encrypted copies and SHA-256 sidecars. The ten newest v3 copies are retained. Earlier legacy copies are handled separately. |
+| `projects.dpapi` | Recent and favorite folders. |
+| `vault.dpapi` | COG's separate Windows-protected credential vault. The vault is excluded from settings exports and backups. |
+| `capabilities` | Encrypted CLI capability results. COG can rebuild them from a working CLI. |
+| `activity.log` and `diagnostics.json` | Timestamps and event names or categories. The activity log rotates at about 256 KB. Diagnostic history retains up to 200 events. |
+| `session.running` | COG startup marker. An interruption can leave this file behind. It carries no Codex conversation information. |
+| `state` | Private installation receipts, selections, lifecycle history, lock and pending transaction. Keep these records with the installed runtimes. |
+| `downloads` and `runtimes` | Content-checked downloads and private tool versions. A selected alternate runtime location can be outside the profile. |
+| `development\state.dpapi` and `development\recovery` | Private inventory, measured evidence, profiles and recovery copies. Up to 15 encrypted recovery snapshots are retained. |
+| `development\instruments.json` | Refreshable local projection with actual paths and versions. Editing this file cannot authorize tool execution. Keep it private. |
 
-GUI acceptance now rejects the working Codex home and uses the already authorized separate home. No credentials are copied. Interactive official Codex can persist its own UI preferences in its selected home during ordinary use; COG does not promise to prevent normal official CLI behavior by rewriting or freezing that configuration.
+A selected device browser can also create a browser profile under COG's data directory. Browser storage may contain private information. Never attach a whole COG profile to an issue.
 
-Guardian now compares bounded in-memory fingerprints against the first check of the current COG session. It shows **CONFIGURATION CHANGED**, names only recognized safe setting groups, withholds arbitrary keys and values, distinguishes presentation settings from other changes, and directs users to functional checks before recovery. It does not classify a hash mismatch as corruption or automatically repair it. The baseline is deliberately session-local; changes before startup cannot be reconstructed without external evidence. Unknown/oversized/inaccessible files remain unverified. Diagnostic exports contain typed check/status results, never configuration contents.
+### Upgrading
 
-The attribution requirement is resolved by evidence rather than by discarding the old baseline. Final release still requires current-cycle preservation, installed functionality, regression, security and artifact verification. The original configuration hash mismatch remains in the public verification record.
+COG interprets settings without a schema number as version 2. Versions 1 and 2 are migrated in memory. An empty or former default home can follow current home resolution. An old Ungoogled Chromium selection is cleared when the executable does not report Chromium. COG preserves the old file until a settings save is authorized. An unknown newer schema or unreadable settings file requires review.
+
+**Export nonsecret settings** includes display, monitoring, terminal and behavior preferences. It omits executable locations, project paths, model and profile text, credentials and installation records. See [recovery](RECOVERY.md) for a field-by-field restore.
+
+## Codex home
+
+When following Codex, COG uses a nonempty `CODEX_HOME` or the Windows user's `.codex` directory. A specific home can be selected in COG for its child processes. An unset environment variable needs no repair. COG examines file or directory presence for known features and treats undocumented internals as opaque. An existing registry can supply discovery hints. COG does not migrate that registry, read Codex authentication secrets, edit SQLite databases or remove database sidecars.
+
+Guardian can compare `config.toml` against the first readable observation for the selected home in this COG run. It reads a maximum of 256,000 bytes for the comparison, hashes the contents and keeps bounded fingerprints in memory. Recognized settings are reported by name. Other differences are grouped without exposing arbitrary keys or values. Large or inaccessible files yield an unavailable comparison. A new baseline cannot identify earlier changes.
+
+A fingerprint difference establishes that bytes changed. It cannot establish who changed them, whether a permission is effective or whether a file is damaged. The CLI can save presentation preferences during ordinary operation. Check the observed behavior in Codex and compare the affected settings privately before considering recovery. COG never restores `config.toml` as part of its own rollback.
+
+The optional [managed instruction section](UNIVERSAL-DEVELOPMENT-CENTER.md) is a separate, previewed edit to a selected `AGENTS.md`. Editor configuration and permanent user PATH registration also have their own approval and recovery flows.
+
+The [version 2 investigation](https://github.com/chatgptopenaiagi/COG/blob/v2.0.0/docs/CONFIGURATION-FORENSICS.md) remains available with the original release. Its observations describe that earlier test environment.

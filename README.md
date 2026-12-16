@@ -1,33 +1,53 @@
-# COG 2.0.0 Beta | Codex Guardian
+# COG 3.0 • Adaptive Guardian Engineering Edition
 
-COG (Codex Guardian) is a local Windows control center for the official OpenAI Codex CLI. It helps beginners open a project and sign in, and gives developers inspectable diagnostics and authorized recovery actions.
+COG (Codex Guardian) is an **independent Windows 11 x64 application** for setting up development tools, checking projects and opening the [official OpenAI Codex CLI](https://github.com/openai/codex). OpenAI's CLI runs each coding session. COG is developed by independent contributors and has no affiliation with OpenAI.
 
-## Download
+[Download 3.0.0](https://github.com/chatgptopenaiagi/COG/releases/tag/v3.0.0) · [Installation](docs/INSTALLATION.md) · [Getting started](docs/BEGINNER-GUIDE.md) · [Compatibility](docs/COMPATIBILITY.md) · [Verification](docs/VERIFICATION.md)
 
-[Public repository](https://github.com/chatgptopenaiagi/COG) · [Beta release](https://github.com/chatgptopenaiagi/COG/releases/tag/v2.0.0) · [Windows installer](https://github.com/chatgptopenaiagi/COG/releases/download/v2.0.0/COG-Setup-2.0.0-win-x64.exe)
+![COG in Simple mode with a sample project, recent folders and independently checked local tools](docs/images/home.png)
 
-**BETA SOFTWARE: Some issues remain under investigation.** The owner authorized this substantially tested prerelease with an explicitly disclosed, unresolved Chromium profile hash mismatch. The failed comparison remains recorded; see the engineering report and release notes.
+## Choose one download
 
-Windows 11 x64. The installer includes the .NET 10 runtime, desktop and Start menu shortcuts, icon, version metadata and uninstaller. PowerShell 7.7+, official Codex CLI and Ungoogled Chromium must already be installed; Git and GitHub CLI enable GitHub features. The installer is unsigned. No SmartScreen approval or independent security certification is claimed.
+| Want to… | Download | What to do |
+|---|---|---|
+| Open COG immediately | [Self-contained EXE](https://github.com/chatgptopenaiagi/COG/releases/download/v3.0.0/COG-3.0.0-win-x64.exe) | Run the single file in a local folder. |
+| Install shortcuts and an uninstaller | [Windows setup](https://github.com/chatgptopenaiagi/COG/releases/download/v3.0.0/COG-Setup-3.0.0-win-x64.exe) | Run Setup as your normal Windows user. |
+| Keep the application files together | [Portable ZIP](https://github.com/chatgptopenaiagi/COG/releases/download/v3.0.0/COG-Portable-3.0.0-win-x64.zip) | Extract the whole ZIP, then open `COG.exe`. |
 
-## What is included
+**Unsigned Windows binaries.** Check [SHA256SUMS.txt](https://github.com/chatgptopenaiagi/COG/releases/download/v3.0.0/SHA256SUMS.txt) before running them. The .NET desktop runtime is included. New tools require downloads from their publishers. COG does not bundle Codex, an account, credits or an offline programming environment.
 
-- Beginner Mode: six readable readiness indicators and Open Codex, Login with ChatGPT, Check My Computer and Fix a Problem.
-- Expert Mode: selected tools and versions, active Codex home, credential-store setting, runtime information, environment-variable presence, project folder and exact terminal command preview. Full access is separately selected and confirmed for each launch.
-- Native device authentication: streaming ANSI removal, current nine-character code, Copy Code, configured Chromium authorization, expiration/cancellation, same-home official verification and a sanitized PowerShell terminal. Unexpected code output fails clearly after a bounded wait.
-- Guardian: bounded, read-only tool, authentication, configuration, system resource and installation checks. Monitoring is opt-in; no automatic repair.
-- Recovery: eleven documented recipes, explicit previews and approval, encrypted settings backups, post-change verification and rollback when possible.
-- Existing current-user DPAPI vault format, explicit encrypted backup/restore, timed secret reveal/copy and protection against another ordinary Windows account.
-- Sanitized JSON diagnostic export, 200-event history retention, clear-history action, light/dark appearance, keyboard navigation and accessibility names.
+## Open your first project
 
-COG uses neither ChatGPT Desktop nor Edge. It never asks for a ChatGPT password, extracts browser cookies, imports OAuth files, silently elevates privileges or reinstalls healthy tools. Installed COG operates independently of the source tree and old PowerShell repair scripts.
+1. **Already have Codex?** Choose **Use existing installations**. If the CLI is missing, choose **Install Codex CLI** for the native program or **Install complete Codex environment** to include the ACP editor adapter and its required runtime. Review sizes and locations, then approve.
+2. Open **Authentication** if you need to sign in. Use the official flow offered by your selected CLI. A sign-in check, missing browser or absent editor cannot hold up an otherwise valid local launch.
+3. On **Home**, browse to a folder, choose **Open Codex CLI** and confirm the exact launch. Your terminal can stay open after COG closes.
+4. To prepare another language, choose **Prepare my computer for programming**. Pick a goal, review what was found, choose any missing components and run the applicable checks.
 
-## Guides
+![First start in a disposable Windows profile with no selected development tools](docs/images/first-start.png)
 
-[Beginner](docs/BEGINNER-GUIDE.md) · [Expert](docs/EXPERT-GUIDE.md) · [Installation](docs/INSTALLATION.md) · [Recovery](docs/RECOVERY.md) · [Authentication](docs/DEVICE-AUTH.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [Build](docs/BUILD.md) · [Test evidence](docs/TEST-RESULTS.md) · [Engineering report](docs/ENGINEERING-REPORT.md) · [Release notes](docs/RELEASE-NOTES.md)
+## What COG checks
 
-## Boundaries
+- **Launcher and sessions.** COG probes the actual executable's version and help, adjusts options individually, and uses supported Codex commands for new sessions, resume and fork. It can read session metadata through the official app-server interface.
+- **Installation Center.** Discovery, approval, verified downloads, private versions, updates, selective repair and recovery share a single installation inventory. An ACP handshake is tracked separately from sign-in and editor setup.
+- **[Universal Development Center](docs/UNIVERSAL-DEVELOPMENT-CENTER.md).** Discover local installations, analyze project files, select tool versions per project, and compile small controlled programs. Check the [provider table](docs/PROVIDERS.md) for what each integration can actually do.
+- **Expert mode.** Inspect command lines, provenance, dependencies, verification evidence and restoration previews. Guardian monitoring is optional. Public reports omit local identities. Private reports can expose paths and should stay on your machine.
 
-PATH/wrapper recovery selects a verified absolute executable for COG; it does not rewrite global PATH or npm wrappers. Credential-store information reports the allowlisted top-level config setting, not a guarantee about every effective CLI policy. Guardian does not prove server-side account entitlement or future request success. Browser distribution is confirmed by the operator because Chromium metadata alone does not prove an Ungoogled build. No independent beginner usability study or full screen-reader/high-DPI hardware matrix is claimed.
+![Development Center displays local evidence and a choice of programming goals](docs/images/development.png)
+
+## Verification boundary
+
+The [test report](docs/VERIFICATION.md) distinguishes installed and portable Windows tests, reduced-rights setup, real packages, isolated fixtures, local CLI sessions and physical hardware. The reference tests used an existing Windows workstation. A pristine Windows installation, real account enrollment and a complete programming workflow for every listed provider remain outside that evidence. Screenshots show COG running with example projects or disposable test profiles.
+
+## Documentation
+
+| Task | Read |
+|---|---|
+| Choose a launch mode or diagnose a disabled control | [Expert guide](docs/EXPERT-GUIDE.md) · [Workspace access](docs/WORKSPACE-PERMISSIONS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) |
+| Sign in or protect local information | [Authentication](docs/DEVICE-AUTH.md) · [Security](docs/SECURITY.md) |
+| Monitor or undo a change | [Guardian](docs/GUARDIAN-DECISIONS.md) · [Recovery](docs/RECOVERY.md) · [Configuration](docs/CONFIGURATION-FORENSICS.md) |
+| Inspect the engineering work | [Engineering report](docs/ENGINEERING-REPORT.md) · [Architecture](docs/ARCHITECTURE.md) · [Build and test](docs/BUILD.md) |
+| Review the release | [Changelog](CHANGELOG.md) · [Release notes](docs/RELEASE-NOTES.md) · [Third-party notices](docs/THIRD-PARTY-NOTICES.md) |
+
+Previous releases and their original evidence remain available in [GitHub Releases](https://github.com/chatgptopenaiagi/COG/releases).
 
 

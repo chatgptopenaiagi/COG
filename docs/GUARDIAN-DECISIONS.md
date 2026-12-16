@@ -1,20 +1,33 @@
-# Guardian architecture decisions
+# Understanding Guardian
 
-COG 2.0 extends the existing WPF executable and COG.Core library. Authentication, ANSI parsing, current-user DPAPI vault format, official CLI processes and Inno Setup remain in place. Conceptual modules are UI, Core, Authentication, Guardian, Recovery, Vault, Diagnostics and Integrations; additional assemblies and frameworks are unnecessary.
+Open **Expert → Guardian → Check now** for a one-time check. Choose **Monitoring settings** and enable **Monitor while COG is open** for periodic checks. The default interval is two minutes. Choose 30 to 3,600 seconds and review the settings change. The monitor runs only while COG is open and skips overlapping checks.
 
-Guardian probes selected tools with deadlines and a non-overlap gate. Hidden probe/login processes use a private Windows job to bound child lifetimes. Monitoring is opt-in. Browsers and repository connectivity are tested only through explicit actions. Paths and account identity appear locally in Expert Mode; persistent diagnostics accept enums only and exported findings omit arbitrary descriptions.
+## Read the individual findings
 
-Recovery plans freeze proposed settings and their source fingerprint. A changed source invalidates approval. Scoped COG configuration writes use atomic replacement and encrypted current-user backups with ten-file retention. Post-write verification failures restore the prior bytes when no competing change occurred. Login uses official tools and cannot be rolled back by importing credentials. PATH and wrapper repairs select an absolute executable for COG; they leave global PATH and installed wrappers intact.
+| Finding | What it establishes | Next step |
+|---|---|---|
+| Codex runs, but a PATH entry is absent | A verified absolute path can work in COG even when a new terminal cannot find the command. | Keep the current selection unless you also want external terminal access. |
+| Several launchers found | A machine can have a private version, a system copy and several npm wrappers. COG groups recognized wrappers by package. | Review source and version under Diagnostics before changing the selection. |
+| Codex version changed | The last observed version differs from the current check. | Let capability detection finish. Recheck the launch options before starting a new session. |
+| PowerShell, browser, Git or GitHub unavailable | Features that require that program may need attention. | Use the native launcher or install only what your workflow needs. |
+| Authentication requires attention | The CLI has reported a missing sign-in, or COG could not verify the selected home. | Run **Authentication → Verify status**. Avoid changing accounts while others depend on that home. |
+| Workspace access unknown | No supported workspace check has established the effective permission. | See [workspace access](WORKSPACE-PERMISSIONS.md). |
+| Configuration changed | An in-memory comparison detected different bytes. This can include harmless terminal preferences. | Review the named settings and the actual behavior. [Configuration comparison](CONFIGURATION-FORENSICS.md) explains the limits. |
+| Previous startup interrupted | A COG startup marker remained. | Review settings and recent diagnostics. Confirm the startup recovery only after checking the cause. |
+| Development tool missing or stale | The selected path or previously recorded evidence needs rechecking. | Use **Development → Discover tools**, inspect alternatives and verify the selection before repair. |
 
-The existing vault ciphertext format is retained. New backups are explicit and encrypted, with current-user limitations. Cross-account tests use synthetic data under a temporary ordinary Windows account; owner secrets are never copied for testing.
+A check that hasn't run is **not checked**. A confirmed problem gives a finding and, when possible, a recovery choice. **Review selected recovery** opens the plan. It never gives approval by itself.
 
-`--profile <absolute-folder>` isolates COG preferences, diagnostic history, vault and browser profile. It does not change CODEX_HOME unless selected in that profile. Profile-specific single-instance locks allow isolated installed acceptance without closing the working installation. A startup marker detects interrupted sessions; unreadable settings use in-memory defaults until an authorized repair.
+## Resource readings
 
-Beginner and Expert modes share a session. Full access is a per-launch choice cleared on mode changes and after use. Configurable model/profile identifiers and no-alt-screen become individually quoted official CLI arguments. No arbitrary PowerShell command field is offered.
+- CPU is sampled from Windows system times. A busy compiler can legitimately use all available CPU.
+- RAM uses Windows physical-memory readings. Disk space is sampled for the selected volume. A warning appears for less than 512 MiB of available memory or space. Package setup calculates its own, often larger, space budget.
+- Guardian shows utilization and video memory from a supported NVIDIA reading. **Development → Read hardware** can identify several adapters, driver status and dedicated memory separately. Missing telemetry remains unknown.
+- The dispatch time measures one WPF dispatcher round trip. It does not measure model speed or the state of a coding task.
+- **Sessions → Refresh processes** can distinguish recognized CLI, app-server and adapter processes from helpers. A process count cannot establish the number of human conversations.
 
-Build SDK 11.0.100 targets net10.0-windows and publishes the existing self-contained .NET 10 Windows runtime. The stable 1.1.0 Git tag/release remains intact. Version 2.0 is developed on v2-guardian and installed under a unique validation AppId before publication.
+A hardware warning on one adapter does not invalidate a successful computation on another. A GPU calculation needs a separate functional test. COG never replaces a driver, restarts an engineering process or restarts Windows as a Guardian response.
 
+## Privacy and troubleshooting
 
-The Windows permission investigation added one scoped recovery recipe. COG can explicitly select MXC per child command after an exact-file sandbox probe and effective-context verification. This preference defaults off and never changes the user's Codex config.toml. See WORKSPACE-PERMISSIONS.md for controlled direct-versus-COG evidence.
-
-Configuration fingerprints are session-local and read-only. A changed file is reported separately from corruption; only recognized nonsecret setting groups are named. See [configuration investigation](CONFIGURATION-FORENSICS.md). Official interactive Codex may save its own presentation preferences in its selected home. Engineering GUI acceptance therefore requires a separate, previously authorized Codex home and never copies credentials.
+Technical details can include local paths and the active GitHub account. Use **Diagnostics → Export sanitized JSON** to share a problem report. Avoid posting a screenshot of private details. For selective restoration and encrypted copies, see [recovery](RECOVERY.md).

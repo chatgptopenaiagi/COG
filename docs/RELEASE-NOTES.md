@@ -1,36 +1,34 @@
-# COG 2.0.0 Beta | Codex Guardian
+# COG 3.0.0 • Adaptive Guardian Engineering Edition
 
-**BETA SOFTWARE: Some issues remain under investigation.**
+COG is an independent Windows 11 x64 companion for the [official OpenAI Codex CLI](https://github.com/openai/codex). OpenAI's CLI runs each session. COG helps you install the tools you need, check a project and decide how to open it.
 
-This experimental, substantially tested Windows application extends COG with Beginner and Expert modes, native Guardian diagnostics, eleven controlled recovery recipes, encrypted settings backup/restoration, credential-vault controls and sanitized diagnostic exports. It uses the official Codex CLI independently of ChatGPT Desktop.
+## Choose a Windows download
 
-## Verified capabilities
+| File | Choose it for |
+|---|---|
+| `COG-3.0.0-win-x64.exe` | One self-contained application you can run directly |
+| `COG-Setup-3.0.0-win-x64.exe` | A per-user installation, shortcuts, upgrades and an uninstaller |
+| `COG-Portable-3.0.0-win-x64.zip` | An extracted application directory with the runtime included |
+| `COG-Source-3.0.0.zip` | The complete tracked source, documentation and tests for this release |
 
-- 175 installed core checks and 65 installed native GUI checks passed. The independent GUI rerun verified visible sanitized PowerShell output and timed clipboard clearing.
-- Fifteen actual-executable checks verified native launch, navigation, action confirmation, visible Codex/PowerShell operation and responsiveness.
-- Existing ChatGPT authentication was recognized through the official CLI in the same authorized test home. A live model task created the expected file with exact contents. Prior browser authorization is USER-CONFIRMED from 1.1.0; fresh human authorization under 2.0 is not claimed.
-- Explicit MXC recovery passed direct-CLI and COG exact-file checks. It retains workspace restrictions and changes only a COG per-command preference; no unrestricted fallback or global Codex rewrite is used.
-- Four cross-account vault checks, sixteen installer/uninstaller checks, nine artifact checks and four publication-audit self-tests passed. Credentials and vault retained their preservation hashes.
-- Guardian explains CONFIGURATION CHANGED without treating every hash change as corruption. It retains no configuration values and never rewrites the observed file.
+**The Windows binaries are unsigned.** Compare downloads against `SHA256SUMS.txt`. COG includes its desktop runtime. Setting up additional tools requires publisher downloads. No Codex binaries, editor adapter, accounts or offline toolchain bundle are included in these downloads.
 
-## Preservation observations and beta decision
+## What changed
 
-The working Codex configuration changed only in the official terminal's model-availability tooltip display counter, from 1 to 3. An in-memory reconstruction matches the original SHA-256 exactly. Official source and local startup/process evidence explain this presentation update associated with a COG-launched terminal. The original mismatch remains recorded; the file was not restored or rewritten.
+- **Open Codex without waiting for unrelated checks.** A verified CLI can launch while browser, account, GitHub and development inventory checks finish independently. COG supports native releases and public npm launchers. It recognizes PowerShell package aliases and separates Edge, Chrome and Chromium.
+- **Use the interface your CLI actually supports.** COG checks command help, refreshes capabilities after changes and offers supported launch, resume and fork options. Inspect the project, profile, terminal, access choices and exact command before authorizing a launch.
+- **Set up a computer from the GUI.** Installation Center can reuse healthy software or install verified private versions. The complete setup includes Codex, the ACP adapter and necessary dependencies. For terminal-only use, choose **Install Codex CLI**.
+- **Prepare a project.** Universal Development Center scans existing tools, reads project metadata, offers scoped profiles and runs controlled compilation or runtime checks. It shows which providers offer only discovery, which can run tests and which have managed installation routes.
+- **Keep control of changes.** Updates check running processes. Review plans before repair, preview a restore, and keep the last working private version. Guardian is optional. Public reports omit personal paths.
 
-**Unresolved:** Chromium's existing `Local State` and `Preferences` differ from their original preservation hashes. Their exact historical changed keys and writer have not been established. Evidence does not establish that COG caused the changes. `Secure Preferences` and the Chromium executable matched their baseline. The browser settings byte-comparison remains **FAILED**, not relabeled as passed. No browser profile was reset, replaced or deleted. The owner explicitly accepted this disclosed, noncritical observation for a **prerelease only**. All other mandatory publication gates remain enforced.
+## Moving from 2.0
 
-The earlier default-backend workspace tests remain failed controls: exit 0 without the required file was not success. The explicit MXC route subsequently passed. An initial concurrent GUI/console run failed; an independent complete rerun passed. An oversized-config exception found during development was corrected and retested.
+Close the COG window and run Setup as the same Windows user. Back up the COG vault separately if you use it. Compatible preferences migrate in memory. An invalid Ungoogled Chromium selection is cleared. Previous encrypted backups remain available. No change to global Codex settings, authentication or system PATH is required for basic use.
 
-## Platform and installation
+## Verification and limits
 
-Windows 11 x64, PowerShell 7.7+, official Codex CLI and configured Ungoogled Chromium. Git/GitHub CLI enable GitHub features. WPF targets .NET 10 and includes self-contained runtime 10.0.15, built with SDK 11.0.100. No development scripts are needed to run installed COG.
+The release matrix covers CLI 0.169.0, 0.177.4 and 0.178.0, a Windows v2 upgrade, the three Windows distributions, private package tests, ACP negotiation, local CLI session creation and controlled development workloads. Consult `VERIFICATION.md` and `PUBLICATION-VERIFICATION.json` for counts, evidence and limitations.
 
-The per-user installer creates desktop/Start menu shortcuts and an uninstaller. Uninstall preserves user settings, vault, browser data and Codex homes. Stable v1.1.0 and rollback artifacts remain available. The owner's actual installed 1.0.0 application was preserved during engineering.
+The first-start exercise used reduced Windows rights and isolated profiles on an existing computer. A pristine Windows installation and real account enrollment remain unverified. External installers, IDE end-to-end sessions, physical Android devices and Windows ARM64 are outside the verified release boundary. Support varies by tool and installed version.
 
-The installer is unsigned. No SmartScreen approval, independent security certification, independent beginner study or complete accessibility/hardware matrix is claimed. MXC availability depends on Windows capabilities and policy; unsupported recovery fails without a silent fallback. Live GitHub reauthorization and fresh 2.0 human browser authorization were not repeated.
-
-Installer SHA-256: `4cf83fd362cfecb942eb6f5bced4ca3e23875840b3969be13e6012428e65e946`.
-
-See the engineering report and structured verification records for scope and limitations.
-
-A bounded four-minute observation subsequently recorded changes to Local State and Preferences while COG and its GUI harness were absent in all 110 samples. Only sanitized key names were retained. This verifies that later updates can occur without COG; it does not establish the exact original historical changes or erase the original mismatch.
+[Installation](INSTALLATION.md) · [Compatibility](COMPATIBILITY.md) · [Development Center](UNIVERSAL-DEVELOPMENT-CENTER.md) · [Provider matrix](PROVIDERS.md) · [Recovery](RECOVERY.md) · [Troubleshooting](TROUBLESHOOTING.md) · [Security](SECURITY.md) · [Verification](VERIFICATION.md)

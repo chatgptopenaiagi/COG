@@ -1,64 +1,51 @@
-# COG 2.0.0 Beta engineering verification
+# COG 3.0.0 engineering report
 
-**BETA SOFTWARE: Some issues remain under investigation.** The owner authorized the current tested build as a public GitHub prerelease, explicitly accepting the unresolved Chromium profile hash discrepancy. This does not convert the failed comparison into a pass. Publication must still pass source/history and artifact checks, and its public download must match the tested installer.
+**Outcome** • COG remains an independent Windows application built around the official OpenAI Codex CLI. The launcher, installation lifecycle and development workflows share local services. Windows testing demonstrated real private setup and a Python project workflow on an existing computer. A complete new-computer journey including real account enrollment is **partially verified**.
 
-## Build and delivery
+[Verification evidence](VERIFICATION.md) · [Test coverage](TEST-RESULTS.md) · [CLI compatibility](COMPATIBILITY.md) · [Provider capabilities](PROVIDERS.md)
 
-- Product version 2.0.0; file version 2.0.0.0; Release, win-x64, native WPF.
-- SDK 11.0.100 builds net10.0-windows; self-contained Microsoft.NETCore.App and Microsoft.WindowsDesktop.App 10.0.15.
-- Verified environment: Windows 11 build 29695, PowerShell 7.7.0, Codex CLI 0.169.0.
-- Installer: COG-Setup-2.0.0-win-x64.exe, unsigned.
-- SHA-256: `4cf83fd362cfecb942eb6f5bced4ca3e23875840b3969be13e6012428e65e946`.
-- Installed payload matched every compiled payload file; the same installer hash passed installation and uninstallation. No product source changed after this build. Later changes concern engineering scripts, documentation and evidence.
+## Project and baseline
 
-## Implemented and exercised
+The original repository is [chatgptopenaiagi/COG](https://github.com/chatgptopenaiagi/COG). The development branch `adaptive-guardian-3` descends from [`9e471b8`](https://github.com/chatgptopenaiagi/COG/commit/9e471b86e2c4a03ab36af903e51d66ac63722f98), the commit behind `v2.0.0` and `v2-guardian`. The previous releases were [1.1.0](https://github.com/chatgptopenaiagi/COG/releases/tag/v1.1.0) and [2.0.0 beta](https://github.com/chatgptopenaiagi/COG/releases/tag/v2.0.0). The v3 settings schema, independent launch architecture and managed runtime lifecycle justify a major version.
 
-Beginner/Expert modes, nine native navigation destinations, six readiness indicators, project/tool/terminal settings, explicit full-access choice, light/dark themes, keyboard/accessibility names and local explanations. Guardian performs bounded checks with opt-in monitoring. Eleven recovery recipes require diagnosis, preview, authorization, narrow changes and verification; COG settings have encrypted backups and supported rollback.
+The project retains C#, WPF, the separate core library, current-user DPAPI vault, per-user Inno Setup distribution, portable package and Git history. The v3 build adds a self-contained single EXE and separate package, workstation and publication checks. There is no Python wheel, Windows ARM64 distribution, Linux application, Android application distribution or offline dependency bundle.
 
-The current-user DPAPI vault format remains compatible. Reveal/copy and encrypted backup/restore require explicit action. Cross-account tests use synthetic credentials, a temporary ordinary account and guarded cleanup; working secrets were not copied.
+## Reproducing the launch failure
 
-Native device authentication includes ANSI cleaning, a large current code, Copy Code, configured Chromium, explicit states, cancellation/expiry/retry, overlap prevention, same-home official status verification and a compiled PowerShell viewer. No original repair script is needed. Temporary codes stay out of persistent diagnostics.
+The [v2 reproduction](../scripts/reproduce-v2.ps1) uses a separate COG profile, an empty Codex home and the inherited machine PATH without user additions. Two separate runs used a build from the recovered v2 source and the published [v2.0.0 installer](https://github.com/chatgptopenaiagi/COG/releases/tag/v2.0.0) under a separate validation identity. Its SHA-256 was `4cf83fd362cfecb942eb6f5bced4ca3e23875840b3969be13e6012428e65e946`. In both tests the v2 window completed discovery, left the PowerShell and Codex fields blank and displayed the original warning when Open was pressed.
 
-Workspace diagnostics distinguish an authenticated response from file-write success. Direct Codex and COG reproduced a default-backend read-only mismatch. Explicit MXC selection produced workspace-write context and exact output files in both routes. Recovery verifies a disposable native write and context before saving only the COG preference. The CLI's exact internal default-backend fallback reason remains unproven.
+> Wait for discovery or login to finish; required tools must be available.
 
-Configuration diagnostics compare bounded in-memory fingerprints against the session's first check. They identify safe setting groups, withhold arbitrary keys/values, report changes separately from corruption and do not rewrite global Codex configuration. Earlier changes cannot be inferred without an external baseline.
+The same installation could be found with the full interactive environment. The controlled reproduction establishes a sufficient cause. The exact environment inherited by the originally reported window was unavailable.
 
-## Recorded tests
+| Observation | Evidence in the original code | Repair and regression |
+|---|---|---|
+| Empty PowerShell field | [v2 shell discovery](https://github.com/chatgptopenaiagi/COG/blob/v2.0.0/src/COG.Core/Discovery.cs#L30-L44) searched selected roots and PATH, required at least 7.7 and missed the installed Store route under the reduced PATH. | Resolve package metadata, aliases, command discovery, known locations and verified selections. Recheck the real program. Identify Windows PowerShell separately. |
+| Empty Codex field | [v2 startup](https://github.com/chatgptopenaiagi/COG/blob/v2.0.0/src/COG/MainWindow.xaml.cs#L51-L60) skipped the entire CLI search when the PowerShell file was missing. A nonempty stale selection could prevent adoption of a working candidate. | Search for Codex independently. Validate version and help on supported launcher types. Test the reduced PATH in both the installer and portable package. |
+| Launch still blocked after checks | [v2 readiness](https://github.com/chatgptopenaiagi/COG/blob/v2.0.0/src/COG/MainWindow.xaml.cs#L62-L100) depended on both instruments and a shared refresh or login flag. Browser and authentication work extended the shared refresh interval. | Separate bounded states, early CLI adoption and a direct action-specific recheck. Verify both decline and approval in the live window. |
+| Chrome shown under the wrong label | [v2 settings](https://github.com/chatgptopenaiagi/COG/blob/v2.0.0/src/COG/MainWindow.xaml#L21) used a fixed Ungoogled Chromium label. The [v2 product filter](https://github.com/chatgptopenaiagi/COG/blob/v2.0.0/src/COG.Core/Integrations.cs#L24-L34) already rejected Google Chrome. The source does not establish how the path was entered. | Identify the product, distinguish browser families, prefer Edge for device authorization and clear incompatible legacy confirmations. Verify the migration on a v2-generated profile. |
 
-| Suite | Passed | Failed in final suite |
-|---|---:|---:|
-| Installed core regression | 175 | 0 |
-| Installed native GUI, independent rerun | 65 | 0 |
-| Actual executable/visible Codex integration | 15 | 0 |
-| Cross-account vault isolation | 4 | 0 |
-| Exact-installer lifecycle | 16 | 0 |
-| Artifact/version/runtime/payload | 9 | 0 |
-| Publication-audit self-tests | 4 | 0 |
-| Direct/COG MXC exact-file comparison | 3 | 0 |
-| Additional environment preservation | 11 | 1 |
+The browser was a separate presentation defect. The underlying launch failure could occur with a working browser. No assumption about a damaged account or a broken Codex installation was necessary.
 
-There are 291 passing functional/package/security checks, plus 11 passing additional preservation checks and one failed browser-settings byte comparison. Default-backend negative controls remain failed historical observations. An initial concurrent installed GUI/console attempt failed; the complete independent rerun passed. Cross-account work and console/GUI probes should run separately. An oversized-config exception found in development was corrected and retested.
+## Installed CLI compatibility
 
-All fifteen requested failure categories have coverage through synthetic CLI flows, deterministic Guardian snapshots, process deadlines/jobs, corrupt settings, vault denial and overlapping-login tests. Installed GUI and terminal checks complement simulated beginner/expert journeys. No independent beginner usability study is claimed.
+The active npm installation remained at **0.177.4**. Separate official Windows x64 binaries for **0.178.0** and **0.169.0** ran beside it. The [version matrix](COMPATIBILITY.md) links the upstream releases, documentation, verified commands and limitations. The tested 0.177.4 and 0.178.0 top-level command and option names matched. COG still checks both help and subcommand behavior because a future release can change either independently.
 
-## Authentication and preservation
+COG used a fresh local Codex home and a loopback test response to exercise execution, saved sessions, resume and fork. Separate Windows checks opened real interactive terminals. The tests made no paid model requests. No active engineering session was selected as a test session.
 
-**AUTOMATED-VERIFIED:** same-home official CLI state ChatGpt, exit 0, installed native AlreadyAuthenticated dialog. A live authenticated model created COG-ONBOARDING.txt and its exact LF-terminated contents were checked independently. Exit 0 alone was not accepted.
+## Installation and development results
 
-**USER-CONFIRMED:** prior official browser authorization through COG 1.1.0. Fresh human authorization under 2.0 is not claimed. Existing authentication remained valid; no logout, credential copy, migration or replacement occurred.
+**Installation Center** resolves dependency relationships, inspects ownership, presents an approval plan and records the result of each component. The verified private path uses an official native CLI, publisher Node distribution and a separate ACP package. A compatible CLI dependency can be reused. Otherwise the adapter can keep its own compatible version. The project's official CLI stays separately selected. See [installation](INSTALLATION.md).
 
-**VERIFIED content difference:** working config.toml changed only at `tui.model_availability_nux."gpt-6.1-sol"`, 1 to 3. Replacing that integer in memory reproduces the original hash exactly. Official source, local startup logs and the COG/PowerShell/Codex parent chain attribute it to normal Codex tooltip persistence associated with the human-validation launch. No historical OS write audit identifies the person who launched it. The file was left untouched and the mismatch remains recorded. See [forensics](CONFIGURATION-FORENSICS.md) and guardian-config-investigation.json.
+**Universal Development Center** generalizes a reference registry and activation approach. It reads optional local metadata, validates actual installations and records its own measurements. It imposes no fixed tool or category count. The [provider table](PROVIDERS.md) separately identifies discovery, diagnostic commands, functional workloads, installation and repair. Controlled projects exercise Windows binaries, managed and interpreted runtimes, Android artifact construction and a GPU computation. A build result does not imply execution on a physical Android device.
 
-**FAILED byte comparison / UNRESOLVED attribution:** the already-running Chromium's Local State and Preferences differ from original fingerprints. Secure Preferences, browser executable, PowerShell, Codex executable/authentication, COG settings/vault and stable rollback artifacts matched their final-cycle baselines. Exact earlier browser key differences cannot be reconstructed from hashes alone. No COG causation or full-profile byte preservation is claimed. The owner accepted this observation for beta publication; guardian-browser-review.json and guardian-beta-decision.json retain the distinction. No browser data was reset or overwritten.
+**Preservation** was tested with isolated profiles, synthetic credentials, selected real packages and before-and-after checks of a defined set of protected inputs. External engineering activity on a shared workstation can change unrelated files and process lists. The [verification report](VERIFICATION.md) states the specific comparison window. The [original v2 comparison](https://github.com/chatgptopenaiagi/COG/blob/v2.0.0/docs/ENGINEERING-REPORT.md) remains part of that earlier release's evidence.
 
-The original installation baseline still differs only in the investigated Codex config. The actual owner installation remains 1.0.0. Public stable v1.1.0 and rollback artifacts are preserved. The isolated 2.0 validation installation was uninstalled successfully, preserving user data and owner shortcuts.
+## What users still need to decide
 
-## Publication and limits
+- Authorize downloads, external installers, license agreements, account access and deliberate persistent configuration changes.
+- Decide whether local project scripts, editor settings and external tools are trustworthy. Review execution paths before approving a program.
+- Confirm a real sign-in, permission policy and editor connection for their own account. An ACP handshake establishes protocol compatibility only.
+- Review incomplete prerequisites and target-specific limitations in the lab. Hardware, external installers, device access and third-party package availability vary.
 
-Repository: https://github.com/chatgptopenaiagi/COG. Prerelease/tag: v2.0.0, title “COG 2.0.0 Beta | Codex Guardian”. The publication script preserves history and refuses unrelated failure exemptions. Public-access and download checks are recorded separately after upload; this pre-publication report alone is not evidence that upload succeeded.
-
-Deferred/unverified: independent usability testing; complete screen-reader/high-DPI/Windows hardware coverage; fresh human 2.0 authorization; live GitHub reauthorization; a broad full-access live task; historical browser-change attribution. Synthetic API-key tests do not replace working OAuth credentials. The installer is unsigned; no SmartScreen approval or independent certification is claimed.
-
-Next work: resolve the browser observation, improve repeatability of console automation, sign future installers and expand assisted accessibility/usability and sandbox compatibility testing.
-
-A bounded four-minute observation subsequently recorded changes to Local State and Preferences while COG and its GUI harness were absent in all 110 samples. Only sanitized key names were retained. This verifies that later updates can occur without COG; it does not establish the exact original historical changes or erase the original mismatch.
+The [build guide](BUILD.md) describes the release gate and separate download verification. The [recovery guide](RECOVERY.md) distinguishes reversible COG selections from actions taken by the official CLI or an external package manager.
