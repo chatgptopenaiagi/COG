@@ -6,6 +6,19 @@ namespace Cog;
 
 public static class WindowsPackages
 {
+    public static bool MatchesRuntime(ToolId id,string published,string observed)
+    {
+        if(published.Length==0 || observed.Length==0)return false;
+        if(published==observed)return true;
+        // Temurin uses an MSI build number instead of the JDK's +build suffix.
+        // Require an exact WinGet registration separately from this JDK check.
+        if(id==ToolId.Java && Version.TryParse(published,out var msi) && Version.TryParse(observed,out var java))
+            return msi.Build>=0 && msi.Major==java.Major && msi.Minor==java.Minor && msi.Build==java.Build;
+        return false;
+    }
+    public static bool BlocksUpdate(ToolId id,IEnumerable<CodexProcess> active)=>id is ToolId.Codex or ToolId.Node &&
+        active.Any(p=>p.Role is ProcessRole.Cli or ProcessRole.Unclassified or ProcessRole.AppServer or
+            ProcessRole.AcpAdapter or ProcessRole.ExecServer);
     // Use the App Installer execution alias, not a command in the project directory.
     public static string? Manager
     {
@@ -50,6 +63,10 @@ public static class WindowsPackages
         var release=entry.Release!;
         if(entry.Id.PackageId()!=release.PackageId || release.Format!=PackageFormat.WinGet || Manager is not {} manager)
             throw new InvalidOperationException("The selected package manager is unavailable.");
+        if(update && !await Owns(release,token))
+            throw new InvalidOperationException("WinGet registration changed. Refresh the selected installation before continuing.");
+        if(entry.Id is ToolId.Codex or ToolId.Node && BlocksUpdate(entry.Id,await CodexProcesses.DetailedSnapshot(token)))
+            throw new InvalidOperationException("A Codex session or adapter is active. The external change has been deferred.");
         var info=Processes.StartInfo(manager,update?"upgrade":"install","--id",release.PackageId,
             "--exact","--version",Tools.Version(release.Version),"--source","winget");
         return await Handoff(info,token);

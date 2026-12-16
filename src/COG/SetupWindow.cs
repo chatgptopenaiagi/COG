@@ -77,10 +77,15 @@ public partial class MainWindow
         await Refresh(true);
         ReloadDevelopmentScope();
     }
-    internal async Task HandoffSetup(string setup,Payload payload)
+    internal async Task HandoffSetup(string setup,PackageRelease release)
     {
-        if(!Confirm("The verified COG setup is ready. Close this COG window and open the installer?\nRunning Codex terminals will remain open."))return;
-        await Task.Run(()=>PackageTransport.Verify(setup,payload,lifetime.Token));
+        if(!Confirm($"The verified COG {release.Version} setup is ready. Close this COG window and open the installer?\nRunning Codex terminals will remain open."))
+        {
+            NoteSetup("COG update deferred. Reopen Installation Center to try again.");
+            return;
+        }
+        await Task.Run(()=>InstallEngine.CheckInstaller(setup,release,lifetime.Token));
+        if(closing)return;
         using var process=Process.Start(new ProcessStartInfo(setup){UseShellExecute=true})??throw new InvalidOperationException("Installer handoff failed.");
         Close();
     }

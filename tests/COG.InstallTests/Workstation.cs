@@ -58,7 +58,7 @@ internal static partial class Program
         }
         if(!args.Contains("--lab"))return;
         var requested=Value("--ids")?.Split(',')??[..VerificationLab.StandardWorkloads.Where(id=>id!="codex-acp"),"gcc"];
-        var lab=new VerificationLab(state);
+        var lab=new VerificationLab(state){IncludeRustAndroid=args.Contains("--rust-android")};
         var failures=new List<string>();
         var report=new List<object>();
         foreach(string id in requested)
@@ -79,6 +79,18 @@ internal static partial class Program
             };
             bool verified=evidence.Condition==ToolCondition.Verified && evidence.Level>=expected && evidence.Commands.Length>0 &&
                 evidence.Commands.All(c=>c.Passed) && evidence.Commands.Any(c=>c.ExitCode==0);
+            if(id=="rustc" && lab.IncludeRustAndroid && verified)
+            {
+                var triples=state.Instruments.Where(r=>r.Id=="rust-target" && r.Available && r.Variant is
+                    "aarch64-linux-android" or "armv7-linux-androideabi" or "i686-linux-android" or "x86_64-linux-android")
+                    .GroupBy(r=>r.Root).Select(g=>g.Select(r=>"Compile Rust for "+r.Variant).Distinct().Order().ToArray());
+                string[] builds=evidence.Commands.Where(c=>c.Check.StartsWith("Compile Rust for "))
+                    .Select(c=>c.Check).Order().ToArray();
+                Check(builds.Length>0 && triples.Any(t=>t.SequenceEqual(builds)) &&
+                    evidence.Commands.Count(c=>c.Check.StartsWith("ELF target "))==builds.Length &&
+                    evidence.Commands.Count(c=>c.Check=="Exported function")==builds.Length &&
+                    evidence.Targets.Length==1+builds.Length,"Rust cross-compiled for installed Android targets and verified every library");
+            }
             registry.ApplyEvidence(state,evidence);
             registry.Save(state,"Functional verification of "+id);
             if(verified)Check(true,$"{id} • {evidence.Level} • {evidence.Commands.Length} checks • {string.Join(", ",evidence.Targets)}");

@@ -274,6 +274,8 @@
             <ComboBoxItem Content="All supported workloads"/>
           </ComboBox>
           <TextBlock x:Name="LabSummary" Style="{StaticResource Note}"/>
+          <CheckBox x:Name="RustAndroid" Visibility="Collapsed" Content="Also build Android libraries for installed Rust targets"
+                    ToolTip="Requires a verified Android NDK and installed Rust targets. Tests the libraries without a device."/>
           <WrapPanel>
             <Button Content="Verify my development environment" Click="ValidateClick"/>
             <Button x:Name="RunWorkloads" Content="Test compilation capabilities" Click="BuildClick" Style="{StaticResource Primary}"/>

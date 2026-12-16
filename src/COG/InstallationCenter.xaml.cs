@@ -259,17 +259,19 @@ public partial class InstallationCenter : UserControl
             Discard();Host.TopOfPage();
             var progress=new Progress<InstallProgress>(Progress);
             var outcome=await Task.Run(()=>new InstallEngine(store,transport).Execute(accepted,progress,token),token);
-            if(outcome.Status==InstallStage.PartiallyCompleted && Path.IsPathFullyQualified(outcome.Message) && File.Exists(outcome.Message))
-            {
-                await Host.HandoffSetup(outcome.Message,accepted.Changes.Single(s=>s.Id==ToolId.Cog).Release!.Files.Single());
-                return;
-            }
             if(outcome.Completed>0)
             {
                 Host.CompleteWelcome();
                 await Host.InstallationChanged(accepted.Changes.Take(outcome.Completed).Select(s=>s.Id));
             }
             await Scan(accepted.Entries.Select(s=>s.Id),false,Host.ClosingToken);
+            if(outcome.Status==InstallStage.PartiallyCompleted && outcome.SetupPath is {} setup)
+            {
+                var update=accepted.Changes.Single(s=>s.Id==ToolId.Cog).Release!;
+                Say("COG "+update.Version+" is ready. The current version remains active until you finish setup.");
+                await Host.HandoffSetup(setup,update);
+                return;
+            }
             completed=outcome.Status==InstallStage.Completed;
             Say(outcome.Message,!completed);
         });

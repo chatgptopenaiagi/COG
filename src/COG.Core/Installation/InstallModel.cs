@@ -41,7 +41,9 @@ public static class Tools
         ToolId.Codex=>"OpenAI.Codex", ToolId.PowerShell=>"Microsoft.PowerShell",ToolId.Node=>"OpenJS.NodeJS.LTS",
         ToolId.Git=>"Git.Git", ToolId.GitHub=>"GitHub.cli", ToolId.Python=>"Python.Python.3.15",
         ToolId.BuildTools=>"Microsoft.VisualStudio.BuildTools",ToolId.CMake=>"Kitware.CMake",
-        ToolId.Ninja=>"Ninja-build.Ninja", ToolId.Rust or ToolId.Cargo=>"Rustlang.Rustup",
+        // Rustup's version is independent of rustc and Cargo. Never compare a
+        // compiler requirement or update to a WinGet Rustup manager release.
+        ToolId.Ninja=>"Ninja-build.Ninja",
         ToolId.Java=>"EclipseAdoptium.Temurin.21.JDK",ToolId.Dart=>"Google.DartSDK",
         ToolId.DotNet=>"Microsoft.DotNet.SDK.10",ToolId.Go=>"GoLang.Go",ToolId.Sqlite=>"SQLite.SQLite",
         ToolId.Ollama=>"Ollama.Ollama",ToolId.Llvm=>"LLVM.LLVM",_=>null

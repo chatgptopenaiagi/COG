@@ -20,13 +20,14 @@ internal static partial class Program
         using var limit=new CancellationTokenSource(TimeSpan.FromMinutes(45));
         CancellationToken token=limit.Token;
         if(args.Contains("--isolated"))await Isolated(profile,token);
+        if(args.Contains("--setup"))await InstallerIdentity(args[Array.IndexOf(args,"--setup")+1],token);
         if(args.Contains("--development"))await DevelopmentFixtures(profile,token);
         if(args.Contains("--workstation") || args.Contains("--lab"))
             await Workstation(profile,args,token);
         if(args.Contains("--catalog"))await Catalog(cache,args.Contains("--download"),token);
         if(args.Contains("--suppliers"))await SupplierChecks(token);
         if(args.Contains("--languages"))await LanguageArchives(args.Contains("--download"),token);
-        if(args.Contains("--packages"))await RealInstallation(cache,token);
+        if(args.Contains("--packages"))await RealInstallation(cache,args.Contains("--verify-removal"),token);
         if(args.Contains("--optional"))await OptionalInstallation(args,token);
         if(args.Contains("--evidence"))
         {
@@ -34,6 +35,44 @@ internal static partial class Program
             File.WriteAllText(path,JsonSerializer.Serialize(new{utc=DateTimeOffset.UtcNow,checks,passed=Passed},new JsonSerializerOptions{WriteIndented=true}));
         }
         Console.WriteLine($"{checks} installation checks passed.");
+    }
+    // Test only the receipts produced by this run, using the product's normal
+    // ownership, integrity, dependency, open-process and recovery checks.
+    static async Task VerifyRemoval(InstallStore store,InstallEngine engine,string location,CancellationToken cancel)
+    {
+        string prefix=Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath()))+"\\";
+        var index=store.Load();
+        if(!LocalData.Root.StartsWith(prefix,StringComparison.OrdinalIgnoreCase) || store.Root!=LocalData.Root ||
+            !location.StartsWith(prefix,StringComparison.OrdinalIgnoreCase) || index.Location!=location ||
+            index.Versions.Count==0 || index.Versions.Any(r=>r.Directory!=InstallStore.VersionPath(location,r.Id,r.Key)))
+            throw new InvalidOperationException("The private QA installation location changed.");
+        var receipts=index.Versions.OrderBy(r=>r.Id switch
+        {
+            ToolId.Acp=>0,ToolId.Kotlin or ToolId.Gradle=>1,ToolId.Codex=>2,ToolId.Npm=>3,ToolId.Node or ToolId.Java=>5,_=>4
+        }).ToArray();
+        foreach(var receipt in receipts)
+        {
+            if(InstallFiles.Contents(receipt.Directory).Any(p=>Path.GetExtension(p).ToLowerInvariant() is ".sqlite" or ".sqlite3" or ".db"))
+                throw new InvalidOperationException("An unexpected database was found in the test package.");
+            await engine.Remove(receipt.Key,cancel);
+            Check(!Directory.Exists(receipt.Directory),"Removed the verified private "+receipt.Id+" "+receipt.Version+" test installation");
+        }
+        Check(store.Load().Versions.Count==0 && store.Pending()==null && store.History().Any(h=>h.Action==PlanAction.Remove),
+            "Private uninstall leaves the operation history with no active versions or interrupted transactions");
+    }
+    static async Task InstallerIdentity(string path,CancellationToken cancel)
+    {
+        var file=new FileInfo(path);
+        var package=new Payload(file.Name,new Uri("https://github.com/chatgptopenaiagi/COG/releases/download/v3.0.0/"+file.Name),
+            "sha256:"+await InstallFiles.Hash(file.FullName,cancel),file.Length,"Local build fingerprint");
+        var release=new PackageRelease(ToolId.Cog,"3.0.0","GitHub releases","chatgptopenaiagi/COG",PackageFormat.Setup,[package],"");
+        await InstallEngine.CheckInstaller(file.FullName,release,cancel);
+        Check(true,"Self-update product and version match this build of COG setup");
+        var other=package with{Name="COG-Setup-3.1.0-win-x64.exe"};
+        await MustFail<InvalidDataException>(()=>InstallEngine.CheckInstaller(path,release with {Version="3.1.0",Files=[other]},cancel),
+            "A renamed installer cannot pass as a newer version");
+        await MustFail<InvalidDataException>(()=>InstallEngine.CheckInstaller(path,release with {PackageId="unrecognized"},cancel),
+            "Self-update rejects an unrecognized project");
     }
     static async Task Catalog(string cache,bool download,CancellationToken cancel)
     {

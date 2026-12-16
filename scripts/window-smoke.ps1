@@ -23,6 +23,13 @@ if(!('CogTestWindow' -as [type])){
       [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window,IntPtr dc,uint flags);
       [DllImport("user32.dll")] public static extern IntPtr GetLastActivePopup(IntPtr hwnd);
       [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr hwnd,int id);
+      [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
+      [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
+      [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+      public static bool Owns(IntPtr hwnd,int processId) {
+          uint owner;
+          return hwnd!=IntPtr.Zero && GetWindowThreadProcessId(hwnd,out owner)!=0 && owner==processId;
+      }
       [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd,uint msg,IntPtr w,IntPtr l);
       [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern bool SetWindowText(IntPtr hwnd,string label);
       [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int w,int h,uint flags);
@@ -47,6 +54,70 @@ function Wait-CogEvent([scriptblock]$condition,[int]$seconds=35){
 }
 function Get-CogElement([string]$id){
     $window.FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty,$id))
+}
+function Get-CogModal {
+    # The desktop's UI Automation children can omit an owned message box.
+    # Inspect the popup belonging to this specific disposable process instead.
+    if($app.HasExited -or ![CogTestWindow]::Owns($handle,$app.Id)){return}
+    $target=[CogTestWindow]::GetLastActivePopup($handle)
+    if($target -eq $handle -or ![CogTestWindow]::Owns($target,$app.Id) -or
+        ![CogTestWindow]::IsWindowVisible($target) -or ![CogTestWindow]::IsWindowEnabled($target)){return}
+    $element=[Windows.Automation.AutomationElement]::FromHandle($target)
+    if($element.Current.ProcessId -ne $app.Id -or $element.Current.ClassName -ne '#32770'){return}
+    $body=$element.FindAll([Windows.Automation.TreeScope]::Children,[Windows.Automation.Condition]::TrueCondition) |
+        Where-Object {$_.Current.AutomationId -eq '65535' -or $_.Current.ControlType -eq [Windows.Automation.ControlType]::Text} |
+        ForEach-Object {$_.Current.Name}
+    return [pscustomobject]@{ Handle=$target; Title=$element.Current.Name; Text=$body -join ' ' }
+}
+function Answer-CogLaunch([switch]$Approve){
+    $modal=Wait-CogEvent { Get-CogModal } 55
+    if($modal.Title -ne 'COG — confirm action'){
+        $reason=switch -Regex ($modal.Text){
+            'Version timed out' {'version probe timeout';break}
+            'Help timed out' {'help probe timeout';break}
+            'no longer responds|could not recheck|did not answer|could not verify the selected' {'launcher revalidation failed';break}
+            'selected.*changed|selection changed' {'selection changed';break}
+            'Could not verify these launch options' {'invalid launch plan';break}
+            'Could not start Codex' {'launch preparation failed';break}
+            default {'unexpected dialog'}
+        }
+        Test-CogResult "Launch reached an error dialog ($reason)" $false
+    }
+    $label=if($Approve){'Second approval is scoped to this test window'}else{'Launch reaches explicit confirmation instead of the v2 blocking error'}
+    $target=$modal.Handle
+    $button=[CogTestWindow]::GetDlgItem($target, $(if($Approve){6}else{7}))
+    foreach($part in @('Open Codex CLI in a separate terminal?', $project.FullName, 'workspace-write', 'on-request', $(if($Approve){'--no-daemon'}))){
+        if($part -and !$modal.Text.Contains($part)){
+            $item=if($part -eq $project.FullName){'temporary project'}else{$part}
+            Test-CogResult "Launch confirmation did not show $item (length $($modal.Text.Length))" $false
+        }
+    }
+    Test-CogResult $label (!$app.HasExited -and
+        [CogTestWindow]::GetLastActivePopup($handle) -eq $target -and [CogTestWindow]::Owns($target,$app.Id) -and
+        [CogTestWindow]::Owns($button,$app.Id) -and [CogTestWindow]::IsWindowEnabled($button))
+    if(![CogTestWindow]::PostMessage($button,0xF5,0,0)){throw 'Could not send this test response.'}
+    $null=Wait-CogEvent { [CogTestWindow]::IsWindowEnabled($handle) }
+}
+function Close-CogSmokeWindow {
+    $grace=[Diagnostics.Stopwatch]::StartNew()
+    while(!$app.HasExited -and $grace.Elapsed.TotalSeconds -lt 30){
+        try {
+            $app.Refresh()
+            if(!$handle){$handle=$app.MainWindowHandle}
+            if([CogTestWindow]::Owns($handle,$app.Id)){
+                $modal=Get-CogModal
+                if($modal -and $modal.Title -eq 'COG — confirm action'){
+                    $no=[CogTestWindow]::GetDlgItem($modal.Handle,7)
+                    if([CogTestWindow]::Owns($no,$app.Id)){$null=[CogTestWindow]::PostMessage($no,0xF5,0,0)}
+                }elseif($modal -and $modal.Title -eq 'COG' -and [CogTestWindow]::Owns($modal.Handle,$app.Id)){
+                    $null=[CogTestWindow]::PostMessage($modal.Handle,0x10,0,0)
+                }elseif([CogTestWindow]::IsWindowEnabled($handle)){
+                    $null=[CogTestWindow]::PostMessage($handle,0x10,0,0)
+                }
+            }
+        }catch [Windows.Automation.ElementNotAvailableException] { }
+        if($app.WaitForExit(550)){break}
+    }
 }
 function Get-CogText([string]$id){
     $element=Get-CogElement $id
@@ -223,11 +294,7 @@ try {
     Save-CogView 'simple'
     Select-CogPage 0
     Invoke-CogButton 'TerminalButton'
-    $dialog=Wait-CogEvent { $popup=[CogTestWindow]::GetLastActivePopup($handle); if($popup -ne $handle -and $popup -ne 0){$popup} }
-    $confirmation=[Windows.Automation.AutomationElement]::FromHandle($dialog)
-    Test-CogResult 'Launch reaches explicit confirmation instead of the v2 blocking error' ($confirmation.Current.ProcessId -eq $app.Id -and $confirmation.Current.Name -eq 'COG — confirm action')
-    $null=[CogTestWindow]::PostMessage([CogTestWindow]::GetDlgItem($dialog,7),0xF5,0,0)
-    $null=Wait-CogEvent { $window.Current.IsEnabled }
+    Answer-CogLaunch
     Test-CogResult 'Declining confirmation returns to a responsive window' ($app.Responding)
     (Get-CogElement 'Expert').GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
     Select-CogPage 12
@@ -254,10 +321,7 @@ try {
         $null=Wait-CogEvent { (Get-CogText 'CommandLine') -match '--no-daemon' }
         Select-CogPage 0
         Invoke-CogButton 'TerminalButton'
-        $dialog=Wait-CogEvent { $popup=[CogTestWindow]::GetLastActivePopup($handle); if($popup -ne $handle -and $popup -ne 0){$popup} }
-        $confirmation=[Windows.Automation.AutomationElement]::FromHandle($dialog)
-        Test-CogResult 'Second approval is scoped to this test window' ($confirmation.Current.ProcessId -eq $app.Id -and $confirmation.Current.Name -eq 'COG — confirm action')
-        $null=[CogTestWindow]::PostMessage([CogTestWindow]::GetDlgItem($dialog,6),0xF5,0,0)
+        Answer-CogLaunch -Approve
         $testCli=Wait-CogEvent {
             Get-CimInstance Win32_Process -Filter "Name='codex.exe' AND CommandLine LIKE '%$($root.Split('\')[-1])%'" |
                 Where-Object { $_.CommandLine.Contains($project.FullName) -and $_.CommandLine.Contains('--no-daemon') } |
@@ -368,7 +432,7 @@ try {
     Test-CogResult 'Existing Codex processes preserved during window checks' (@($before|Where-Object {$_ -notin $after}).Count -eq 0)
 }
 finally {
-    if(!$app.HasExited){$null=$app.CloseMainWindow();$null=$app.WaitForExit(6000)}
+    Close-CogSmokeWindow
     $clean=$app.HasExited -and $app.ExitCode -eq 0
     $checks.Add([pscustomobject]@{name='Test profile closes normally';passed=$clean})
     $app.Dispose()

@@ -214,25 +214,57 @@ public partial class MainWindow
         if(cli==null || caps==null || closing)return false;
         var previous=cli;
         var snapshot=settings.Snapshot();
-        var resultNow=await Task.Run(async ()=>
+        using var limit=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        limit.CancelAfter(TimeSpan.FromSeconds(40));
+        var token=limit.Token;
+        StatusBar.Text="Rechecking the selected Codex CLI…";
+        IProgress<string> retry=new Progress<string>(option=>{
+            if(!closing && !token.IsCancellationRequested)
+                StatusBar.Text="Codex is taking longer to start. Retrying "+option+" once…";
+        });
+        (Installation Install,string Help,string Identity) resultNow;
+        try
         {
-            var item=Discovery.Classify(snapshot.CodexPath,"Launch")??throw new InvalidOperationException();
-            var value=await Discovery.Verify(item,snapshot,lifetime.Token,automatic:true);
-            return (value.Install,value.Help,Identity:value.Install.Eligible?CapabilityEngine.Identity(value.Install,value.Help):"");
-        }).WaitAsync(TimeSpan.FromSeconds(13));
-        if(!resultNow.Install.Eligible || cli?.Path!=previous.Path || closing)
+            resultNow=await Task.Run(async ()=>
+            {
+                var item=Discovery.Classify(snapshot.CodexPath,"Launch")??throw new InvalidOperationException();
+                var value=await Discovery.Verify(item,snapshot,token,automatic:true,retrying:retry.Report,recheck:true);
+                return (value.Install,value.Help,value.Install.Eligible?CapabilityEngine.Identity(value.Install,value.Help):"");
+            },token).WaitAsync(token);
+        }
+        catch(OperationCanceledException) when(closing){return false;}
+        catch(OperationCanceledException)
+        {
+            Error("Codex did not answer in time. Retry when the computer is less busy or check the launcher in Diagnostics.");
+            return false;
+        }
+        catch
+        {
+            if(!closing)_=CheckCli(true,revision);
+            Error("COG could not recheck the selected launcher. Refresh Diagnostics or choose a working file in Installation Center.");
+            return false;
+        }
+        if(closing)return false;
+        if(cli?.Path!=previous.Path || settings.CodexPath!=snapshot.CodexPath || caps==null)
+        {
+            StatusBar.Text="The selected launcher changed. Review it and try again.";
+            return false;
+        }
+        if(!resultNow.Install.Eligible)
         {
             _=CheckCli(true,revision);
-            Error("The selected Codex command no longer responds. COG is checking for another installation.");
+            Error("Could not verify the selected Codex CLI. "+resultNow.Install.Detail+
+                "\nCOG is checking available installations. Review the selection before trying again.");
             return false;
         }
         if(resultNow.Install.Version!=previous.Version || caps.Identity!="" && caps.Identity!=resultNow.Identity)
         {
             caps=null;
-            await Adopt(resultNow.Install,resultNow.Help,true,previous);
-            if(closing)return false;
-            StatusBar.Text="Codex changed. Check the refreshed options before confirming.";
+            _=Adopt(resultNow.Install,resultNow.Help,true,previous);
+            StatusBar.Text="Codex changed. Review the refreshed launch options and try again.";
+            return false;
         }
+        StatusBar.Text="Codex CLI "+resultNow.Install.Version+" verified.";
         return true;
     }
     private async Task Launch(SessionAction action,string id="",bool last=false)
@@ -424,7 +456,14 @@ public partial class MainWindow
     private async void ProcessesClick(object sender,RoutedEventArgs e)=>await RefreshProcesses();
     private async Task RefreshProcesses()
     {
-        try {RenderProcesses(await Task.Run(CodexProcesses.Snapshot));}
+        try
+        {
+            var basic=await Task.Run(CodexProcesses.Snapshot);
+            if(closing)return;
+            RenderProcesses(basic);
+            var detailed=await Task.Run(()=>CodexProcesses.DetailedSnapshot(lifetime.Token));
+            if(!closing && ReferenceEquals(basic,running))RenderProcesses(detailed);
+        }
         catch{ProcessSummary.Text="The process list is unavailable.";running=null;RenderUpdate();}
     }
     private void RenderProcesses(CodexProcess[] items)

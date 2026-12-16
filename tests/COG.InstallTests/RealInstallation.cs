@@ -3,7 +3,7 @@ using System.Text.Json;
 
 internal static partial class Program
 {
-    static async Task RealInstallation(string cache,CancellationToken cancel)
+    static async Task RealInstallation(string cache,bool remove,CancellationToken cancel)
     {
         var store=new InstallStore(cache:cache);
         var transport=new PackageTransport();
@@ -145,6 +145,16 @@ internal static partial class Program
             "Selective repair recovered the missing utility");
         Check(store.Load().Selected(ToolId.Node)!.Key==node.Key && store.Load().Selected(ToolId.Codex)!.Key==cli.Key,
             "Healthy CLI and Node left in place");
+        if(remove)
+        {
+            // Put back only the byte-identical file deliberately removed above.
+            await MustFail<InvalidOperationException>(()=>engine.Remove(ninja.Key,cancel),
+                "Removal preserves a modified private installation");
+            string restored=store.Load().Executable(ToolId.Ninja)!;
+            Check(ninja.Fingerprint==await InstallFiles.Hash(restored,cancel),"The repaired Ninja matches the original executable");
+            File.Copy(restored,ninja.FullName,false);
+            await VerifyRemoval(store,engine,Path.Combine(store.Root,"runtimes"),cancel);
+        }
         Console.WriteLine("Completed isolated package tests.");
     }
     sealed class ConsoleProgress:IProgress<InstallProgress>

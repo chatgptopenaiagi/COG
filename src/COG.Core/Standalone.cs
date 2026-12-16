@@ -1,7 +1,4 @@
-using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.Json;
-using Microsoft.Win32.SafeHandles;
 
 namespace Cog;
 
@@ -18,16 +15,10 @@ public static class StandalonePackage
         yield return Path.Combine(folder,"codex.exe");
     }
 
-    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
-    static extern uint GetFinalPathNameByHandle(SafeFileHandle file,StringBuilder buffer,uint length,uint flags);
     static string PhysicalPath(string path)
     {
         using var handle=File.OpenHandle(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
-        var buffer=new StringBuilder(32768);
-        uint count=GetFinalPathNameByHandle(handle,buffer,(uint)buffer.Capacity,0);
-        if(count==0 || count>=buffer.Capacity) throw new IOException();
-        string result=buffer.ToString();
-        return result.StartsWith(@"\\?\") ? result[4..] : result;
+        return InstallFiles.PhysicalPath(handle);
     }
 
     public static string? VerifiedRoot(string home,string entry,string version)

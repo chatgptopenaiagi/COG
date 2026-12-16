@@ -185,15 +185,16 @@ public partial class DevelopmentCenter
     void RenderLab()
     {
         var choices=Scope();
+        RustAndroid.Visibility=choices.Any(t=>t.Id=="rustc")?Visibility.Visible:Visibility.Collapsed;
         int workloads=choices.Count(r=>r.Definition.Test!=Workload.None);
         LabSummary.Text=choices.Length==0?"No matching tools yet. Discover tools or analyze your project first.":
             string.Join(", ",choices.Select(t=>t.Name))+"\n"+workloads+" functional "+(workloads==1?"workload":"workloads")+" available.";
     }
     void ValidateClick(object sender,RoutedEventArgs e)=>OfferTests(Scope(),false);
-    void BuildClick(object sender,RoutedEventArgs e)=>OfferTests(Scope(),true);
+    void BuildClick(object sender,RoutedEventArgs e)=>OfferTests(Scope(),true,RustAndroid.IsChecked==true);
     void VerifyClick(object sender,RoutedEventArgs e)=>OfferTests(Picked,true);
     void AllHistoryClick(object sender,RoutedEventArgs e)=>Results.Text=DevelopmentReports.History(state.Evidence);
-    void OfferTests(DevelopmentTool[] selection,bool functional)
+    void OfferTests(DevelopmentTool[] selection,bool functional,bool cross=false)
     {
         var candidates=selection.Where(t=>t.Available && (t.Definition.CanProbe || functional && t.Definition.Test!=Workload.None)).ToArray();
         if(candidates.Length==0){Say("This selection has no applicable tests. Try another scope or review missing dependencies.",true);return;}
@@ -201,14 +202,17 @@ public partial class DevelopmentCenter
             "SDK tools may use local caches. Execution of an unconfirmed file needs a separate identity review.\n\n"+
             string.Join("\n",candidates.Select(t=>t.Name+"   "+t.Version+"   •   "+(functional?t.Definition.Verification:"Diagnostic")+
                 "\n"+t.Path));
+        cross=cross && functional && candidates.Any(t=>t.Id=="rustc");
+        if(cross)summary+="\n\nRust will also use the verified Android NDK to compile libraries for installed Android targets. "+
+            "COG checks the architecture and export table of each file. No device or download is required.";
         long revision=state.Revision;
         Review("Review verification",summary,"Run checks",async token=>
         {
             if(revision!=state.Revision || Host.SetupBusy)throw new InvalidOperationException("The environment changed or setup is still active. Review the selection again.");
-            await Verify(candidates,functional,token);
+            await Verify(candidates,functional,token,cross);
         });
     }
-    async Task Verify(DevelopmentTool[] items,bool functional,CancellationToken token)
+    async Task Verify(DevelopmentTool[] items,bool functional,CancellationToken token,bool cross)
     {
         ShowTab(4);Results.Clear();
         int count=0,passed=0;
@@ -219,11 +223,12 @@ public partial class DevelopmentCenter
             token.ThrowIfCancellationRequested();
             var allowed=await Authorized(item,token);
             if(allowed==null){Results.AppendText("Skipped    "+item.Name+"\n");ScanProgress.Value=++count;continue;}
-            var evidence=await new VerificationLab(state).Verify(allowed,functional,progress,token);
+            var evidence=await new VerificationLab(state){IncludeRustAndroid=cross}.Verify(allowed,functional,progress,token);
             registry.ApplyEvidence(state,evidence);
             await Task.Run(()=>registry.Save(state,"Verified "+item.Name+" • "+evidence.Condition),token);
             if(evidence.Condition==ToolCondition.Verified)passed++;
             Results.AppendText($"{item.Name}    {evidence.Condition}    •    {evidence.Level}\n{evidence.Outcome}\n\n");
+            if(evidence.Targets.Length>0)Results.AppendText("Targets    "+string.Join(", ",evidence.Targets)+"\n\n");
             Results.ScrollToEnd();ScanProgress.Value=++count;
         }
         Render();Say($"Checks passed   {passed} of {count}. Open command history for results and exit codes.",count!=passed);

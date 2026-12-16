@@ -32,11 +32,12 @@ public static class EvidenceText
 
 public sealed partial class VerificationLab(DevelopmentState state):IInstrumentVerifier
 {
+    public bool IncludeRustAndroid { get; init; }
     public Task<TestEvidence> Verify(DevelopmentTool selected,bool functional,IProgress<string>? progress,CancellationToken cancel)=>
         Task.Run(async ()=>
         {
             using var scratch=new ProbeEnvironment();
-            var run=new Trial(state,selected,scratch.Home,progress,cancel);
+            var run=new Trial(state,selected,scratch.Home,progress,cancel,IncludeRustAndroid);
             return await run.Execute(functional);
         },cancel);
 
@@ -44,7 +45,7 @@ public sealed partial class VerificationLab(DevelopmentState state):IInstrumentV
         "gradle","rustc","cargo","cmake","ninja","go","dart","flutter","ndk","android-sdk","nvcc","sqlite"];
     sealed class Unavailable(string message):Exception(message);
     sealed class TestFailure(string message):Exception(message);
-    sealed partial class Trial(DevelopmentState state,DevelopmentTool tool,string work,IProgress<string>? progress,CancellationToken cancel)
+    sealed partial class Trial(DevelopmentState state,DevelopmentTool tool,string work,IProgress<string>? progress,CancellationToken cancel,bool includeRustAndroid)
     {
         readonly DateTimeOffset started=DateTimeOffset.UtcNow;
         readonly List<RunEvidence> commands=[];

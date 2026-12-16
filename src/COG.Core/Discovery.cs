@@ -290,7 +290,7 @@ public static class Discovery
         return copy;
     }
     public static async Task<(Installation Install,string Help)> Verify(Candidate item,Settings settings,CancellationToken token,
-        bool firstRun=false,bool automatic=false,Action<string>? retrying=null)
+        bool firstRun=false,bool automatic=false,Action<string>? retrying=null,bool recheck=false)
     {
         var probe=ProbeSettings(settings,item.Path);
         Installation Result(bool ok,string version,string reason) =>
@@ -301,28 +301,35 @@ public static class Discovery
                 return (Result(false,"",LauncherIdentity.Review),"");
             if(automatic && probe.PowerShellPath!="" && !LauncherIdentity.CanProbe(ToolId.PowerShell,probe.PowerShellPath))
                 probe.PowerShellPath="";
-            // Only a freshly staged, publisher-verified runtime gets a cold-start
-            // retry. Keep the entry point read-locked for both calls. Discovery
-            // of arbitrary existing candidates retains its short time budget.
+            // Staging has a larger cold-start budget. A human action on a
+            // previously checked selection gets one extra attempt per timeout.
+            // Background discovery keeps the original short deadline.
             using var pin=firstRun?File.OpenRead(item.Path):null;
             async Task<CommandResult> Read(string option,int seconds)
             {
                 var info=Processes.Codex(probe,false,option);
-                if(!firstRun)return await Processes.Run(info,seconds,token);
-                ToolActivation.Minimal(info);
-                ProbeEnvironment.Isolate(info,probe.CodexHome);
-                var result=await Processes.Run(info,25,token);
+                if(firstRun)
+                {
+                    ToolActivation.Minimal(info);
+                    ProbeEnvironment.Isolate(info,probe.CodexHome);
+                }
+                var result=await Processes.Run(info,firstRun?25:seconds,token);
                 token.ThrowIfCancellationRequested();
-                if(!result.TimedOut)return result;
+                if(!result.TimedOut || !(firstRun||recheck))return result;
                 retrying?.Invoke(option);
-                await Task.Delay(750,token);
-                return await Processes.Run(info,60,token);
+                await Task.Delay(firstRun?750:300,token);
+                if(firstRun)return await Processes.Run(info,60,token);
+                if(automatic && (!LauncherIdentity.CanProbe(ToolId.Codex,item.Path) ||
+                    probe.PowerShellPath!="" && !LauncherIdentity.CanProbe(ToolId.PowerShell,probe.PowerShellPath)))
+                    return result;
+                return await Processes.Run(Processes.Codex(probe,false,option),12,token);
             }
             var version=await Read("--version",5);
             token.ThrowIfCancellationRequested();
             string? number=CapabilityEngine.VersionOf(version);
             if(number==null) return (Result(false,"",version.TimedOut ? "Version timed out" : "Not a working Codex CLI"),"");
             var help=await Read("--help",6);
+            token.ThrowIfCancellationRequested();
             token.ThrowIfCancellationRequested();
             if (help.ExitCode!=0 || !CapabilityEngine.Usage(help.Output))
                 return (Result(false,number,help.TimedOut?"Help timed out":"Unrecognized command help"),"");

@@ -15,6 +15,24 @@ public sealed partial class VerificationLab
         {
             ["armeabi-v7a"]=(40,1),["arm64-v8a"]=(183,2),["x86"]=(3,1),["x86_64"]=(62,2),["riscv64"]=(243,2)
         };
+        static string ClangTarget(AndroidAbi abi)=>
+            (abi.Name=="armeabi-v7a"?"armv7a-linux-androideabi":abi.Triple.Replace("-none-","-"))+
+            Math.Max(24,abi.Api).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        async Task CheckElf(string output,DevelopmentTool elf,string abi)
+        {
+            if(!AndroidMachines.TryGetValue(abi,out var expected))
+                throw new Unavailable("This NDK provides an additional target that COG cannot yet validate.");
+            byte[] header=new byte[20];
+            using(var fs=File.OpenRead(FileAt(output)))fs.ReadExactly(header);
+            Check("ELF target "+abi,header.AsSpan(0,4).SequenceEqual(new byte[]{127,69,76,70}) &&
+                header[4]==expected.Class && header[5]==1 && BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(16))==3 &&
+                BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(18))==expected.Machine,"ELF shared library matches "+abi+".");
+            string symbols=await Run("Export table "+abi,elf.Path,["--dyn-syms","--wide",output],"cog_answer");
+            Check("Exported function",Regex.IsMatch(symbols,@"(?m)\bFUNC\s+GLOBAL\s+DEFAULT\s+\d+\s+cog_answer\b"),
+                "cog_answer is a defined, exported function.");
+            targets.Add(abi);
+        }
         async Task Ndk()
         {
             var elf=Get("llvm-readelf",predicate:r=>Discovery.Paths.Equals(Path.GetDirectoryName(r.Path),Path.GetDirectoryName(tool.Path)));
@@ -24,25 +42,50 @@ public sealed partial class VerificationLab
             Write("answer.c","#include <stdint.h>\n__attribute__((visibility(\"default\"))) int32_t cog_answer(void){return 6*7;}\n");
             foreach(var abi in variants)
             {
-                if(!AndroidMachines.TryGetValue(abi.Name,out var expected))
-                    throw new Unavailable("This NDK provides an additional target that COG cannot yet validate.");
                 string output="check-"+abi.Name+".so";
-                string target=(abi.Name=="armeabi-v7a"?"armv7a-linux-androideabi":abi.Triple.Replace("-none-","-"))+
-                    Math.Max(24,abi.Api).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                string target=ClangTarget(abi);
                 await Run("Compile Android "+abi.Name,tool.Path,["--target="+target,"-fPIC","-shared","-Wall","-Werror",
                     "-Wl,--no-undefined","answer.c","-o",output],timeout:90);
                 level=VerificationLevel.Compilation;
-                byte[] header=new byte[20];
-                using(var fs=File.OpenRead(FileAt(output)))fs.ReadExactly(header);
-                Check("ELF target "+abi.Name,header.AsSpan(0,4).SequenceEqual(new byte[]{127,69,76,70}) &&
-                    header[4]==expected.Class && header[5]==1 && BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(16))==3 &&
-                    BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(18))==expected.Machine,"ELF shared library matches "+abi.Name+".");
-                string symbols=await Run("Export table "+abi.Name,elf.Path,["--dyn-syms","--wide",output],"cog_answer");
-                Check("Exported function",Regex.IsMatch(symbols,@"(?m)\bFUNC\s+GLOBAL\s+DEFAULT\s+\d+\s+cog_answer\b"),
-                    "cog_answer is a defined, exported function.");
-                targets.Add(abi.Name);
+                await CheckElf(output,elf,abi.Name);
             }
             level=VerificationLevel.Target;
+        }
+        async Task RustAndroid()
+        {
+            // Only compile for target libraries discovered under this exact compiler.
+            // Do not install targets or assume all rustup toolchains share one sysroot.
+            string sysroot=(await Run("Read active Rust sysroot",tool.Path,["--print","sysroot"],hideOutput:true)).Trim();
+            if(!DevelopmentSources.SafeDirectory(sysroot))throw new Unavailable("The compiler's active sysroot could not be confirmed.");
+            var mapping=new Dictionary<string,string>
+            {
+                ["aarch64-linux-android"]="arm64-v8a",["armv7-linux-androideabi"]="armeabi-v7a",
+                ["i686-linux-android"]="x86",["x86_64-linux-android"]="x86_64"
+            };
+            var installed=state.Instruments.Where(r=>r.Id=="rust-target" && r.Available && mapping.ContainsKey(r.Variant) &&
+                Discovery.Paths.Equals(r.Root,sysroot)).DistinctBy(r=>r.Variant).OrderBy(r=>r.Variant,StringComparer.Ordinal).ToArray();
+            if(installed.Length==0)throw new Unavailable("Windows passed. No supported Android target libraries were found for this Rust toolchain. Check rustup and rescan.");
+            var ndk=Get("ndk");
+            var elf=Get("llvm-readelf",predicate:r=>Discovery.Paths.Equals(Path.GetDirectoryName(r.Path),Path.GetDirectoryName(ndk.Path)));
+            await Activate(ndk,elf);
+            var abis=AndroidInventory.Abis(ndk.Root);
+            Write("answer.rs","#[no_mangle]\npub extern \"C\" fn cog_answer() -> i32 {6*7}\n");
+            foreach(var item in installed)
+            {
+                string triple=item.Variant;
+                var abi=abis.FirstOrDefault(a=>a.Name==mapping[triple])??
+                    throw new Unavailable("The selected NDK lacks target metadata for "+triple+".");
+                string lib=(await Run("Resolve Rust library "+triple,tool.Path,["--target",triple,"--print","target-libdir"],hideOutput:true)).Trim();
+                if(!Discovery.Paths.Equals(lib,Path.Combine(sysroot,"lib","rustlib",triple,"lib")) ||
+                   !Discovery.Paths.Equals(lib,Path.GetDirectoryName(item.Path)) || !DevelopmentSources.SafeFile(item.Path))
+                    throw new Unavailable("Rust target files have changed. Scan the selected toolchain again.");
+                string output="rust-"+abi.Name+".so";
+                string[] args=["--edition=2021","--crate-type=cdylib","-Cpanic=abort","--target",triple,
+                    "-Clinker="+ndk.Path,"-Clink-arg=--target="+ClangTarget(abi),"-Clink-arg=-Wl,--no-undefined","answer.rs","-o",output];
+                await Run("Compile Rust for "+triple,tool.Path,args,timeout:100,
+                    label:"rustc "+string.Join(" ",args).Replace(ndk.Path,"[NDK clang]",StringComparison.OrdinalIgnoreCase));
+                await CheckElf(output,elf,abi.Name);
+            }
         }
         async Task Apk()
         {

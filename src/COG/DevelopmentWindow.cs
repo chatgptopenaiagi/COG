@@ -162,7 +162,7 @@ public partial class MainWindow
         try
         {
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-            timeout.CancelAfter(TimeSpan.FromSeconds(26));
+            timeout.CancelAfter(TimeSpan.FromSeconds(40));
             var snapshot=settings.Snapshot();
             if(await Task.Run(()=>binding.IsCurrent(scope,snapshot,timeout.Token),timeout.Token).WaitAsync(timeout.Token))
                 return !closing && ReferenceEquals(boundLaunch,binding) && ReferenceEquals(scope,developmentScope);

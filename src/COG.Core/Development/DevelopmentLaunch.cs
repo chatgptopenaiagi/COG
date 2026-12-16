@@ -43,7 +43,7 @@ public sealed record DevelopmentLaunch(Installation Installation,CapabilitySet C
         if(!Discovery.Paths.Equals(settings.CodexPath,Installation.Path) ||
             Discovery.Classify(settings.CodexPath,"Development selection") is not {} candidate)return false;
         await scope.Recheck(cancel);
-        var result=await Discovery.Verify(candidate,settings,cancel);
+        var result=await Discovery.Verify(candidate,settings,cancel,recheck:true);
         return result.Install.Eligible && result.Install.Version==Installation.Version &&
             Capabilities.Identity==CapabilityEngine.Identity(result.Install,result.Help,settings.LauncherNode);
     }

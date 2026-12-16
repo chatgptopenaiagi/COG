@@ -5,11 +5,22 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.Win32.SafeHandles;
 
 namespace Cog;
 
 public static class InstallFiles
 {
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+    static extern uint GetFinalPathNameByHandle(SafeFileHandle file,StringBuilder buffer,uint length,uint flags);
+    internal static string PhysicalPath(SafeFileHandle handle)
+    {
+        var buffer=new StringBuilder(32768);
+        uint count=GetFinalPathNameByHandle(handle,buffer,(uint)buffer.Capacity,0);
+        if(count==0 || count>=buffer.Capacity)throw new IOException();
+        string result=buffer.ToString();
+        return result.StartsWith(@"\\?\") ? result[4..] : result;
+    }
     static readonly Regex Reserved=new(@"^(CON|AUX|NUL|PRN|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³])(?:\..*)?$",
         RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     public static void NoLink(string path)

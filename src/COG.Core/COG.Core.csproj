@@ -2,6 +2,9 @@
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- A self-contained publish adds RID-specific runtime and linker tooling.
+         Keep that generated dependency graph separate from the source lock. -->
+    <NuGetLockFilePath Condition="'$(RuntimeIdentifier)' != '' or '$(PublishSingleFile)' == 'true'">$(MSBuildProjectDirectory)\obj\packages.$(RuntimeIdentifier).$(PublishSingleFile).lock.json</NuGetLockFilePath>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" Version="[2.7.0]" />

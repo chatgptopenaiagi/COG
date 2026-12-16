@@ -97,7 +97,9 @@ public sealed class InstallPlanner(IReleaseSource catalog)
                 throw new InvalidDataException("A publisher changed the requested version. Refresh and retry.");
             resolved[id]=release;return release;
         }
-        var order=Order(roots,Children);
+        // A self-update hands off to Inno Setup and closes this process.
+        // COG is never a runtime prerequisite, so it must always be last.
+        var order=Order(roots,Children).OrderBy(id=>id==ToolId.Cog).ToArray();
         foreach(var id in order.Where(i=>i==ToolId.Acp || i==ToolId.Codex && Channel(i)==SourceKind.Npm ||
             i==ToolId.Npm && roots.Contains(i) && request.Action==PlanAction.Update))
             if(!Satisfied(id))await Resolve(id);
@@ -157,6 +159,8 @@ public sealed class InstallPlanner(IReleaseSource catalog)
             }
             if(release.Format==PackageFormat.WinGet && present.Owner==Ownership.CogManaged)
             {Keep("A private installation is active. Update it privately or select an existing WinGet installation.",true);continue;}
+            if(release.Format==PackageFormat.Setup && !Tools.Newer(release.Version,present.Version))
+            {Keep("The COG updater only installs a newer release. Use the original release installer for an intentional downgrade.",true);continue;}
             if(release.Format==PackageFormat.WinGet && present.Working && !await WindowsPackages.Owns(release,cancel))
             {Keep("The current installation could not be tied to this WinGet package. Use its owner or a private version.",true);continue;}
             if(release.Format==PackageFormat.BuildTools && present.Status!=Health.Missing)

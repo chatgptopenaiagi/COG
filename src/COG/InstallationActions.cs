@@ -146,6 +146,28 @@ public partial class InstallationCenter
         var id=Selected;
         await Change(s=>{s.Active.Remove(id);s.External.Remove(id);},"Automatic discovery enabled. Private versions were retained.",true);
     }
+    async void ClearDownloadsClick(object sender,RoutedEventArgs e)
+    {
+        await Run(async token=>
+        {
+            Say("Checking saved packages. This can take a moment for large downloads.");
+            var downloads=new DownloadCache(store);
+            var review=await Task.Run(()=>downloads.Preview(token),token);
+            if(review.Items.Length==0){Say("No completed packages are eligible for removal. Other files were left in place.");return;}
+            if(!Host.Ask($"Remove {review.Items.Length} completed download(s) totalling {EngineeringTable.Bytes(review.Bytes)}?\n"+
+                review.Folder+"\n\nCOG will keep installed versions, interrupted downloads and recovery records. "+
+                "Repair or reinstallation may need to download these packages again."))
+            {Say("Saved packages kept.");return;}
+            Say("Rechecking each download before removal…");
+            try
+            {
+                var cleared=await Task.Run(()=>downloads.Clear(review,token),token);
+                Say($"Removed {cleared.Items.Length} downloaded package(s) • {EngineeringTable.Bytes(cleared.Bytes)}. "+
+                    $"Other files kept   {cleared.Retained}.");
+            }
+            catch(OperationCanceledException){Say("Stopped. Already cleared downloads can be fetched again when needed.");}
+        });
+    }
     async void RestoreClick(object sender,RoutedEventArgs e)
     {
         if(PrivateVersions.SelectedItem is not InstallReceipt receipt){Say("Select a previous private version first.");return;}

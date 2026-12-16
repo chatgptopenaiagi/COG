@@ -177,7 +177,8 @@ public static class SetupInspection
         }
         var result=await Processes.Run(psi,id==ToolId.Android?60:10,cancel);
         cancel.ThrowIfCancellationRequested();
-        string versionFound=Regex.Match(result.Output,@"(?<!\d)\d{1,5}\.\d{1,6}(?:\.\d{1,9}){0,3}").Value;
+        var versionText=id==ToolId.Git?result.Output.Replace(".windows.",".",StringComparison.OrdinalIgnoreCase):result.Output;
+        string versionFound=Regex.Match(versionText,@"(?<!\d)\d{1,5}\.\d{1,6}(?:\.\d{1,9}){0,3}").Value;
         bool passed=result.ExitCode==0 && versionFound!="" && (id!=ToolId.Npm || RuntimeInstaller.NpmCli(path)!=null);
         return new(id,passed?Health.Verified:Health.Damaged,versionFound,path,owner,passed?"Version command passed.":
             result.TimedOut?"The version check timed out.":"Launcher or package did not verify.",Verified:DateTimeOffset.UtcNow);

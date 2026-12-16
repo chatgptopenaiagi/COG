@@ -116,6 +116,7 @@
       <TextBlock x:Name="RootText" Style="{StaticResource Note}"/>
       <WrapPanel>
         <Button Content="Manage installation locations" Click="LocationClick"/>
+        <Button Content="Clear completed downloads…" Click="ClearDownloadsClick"/>
         <Button Content="Select existing program" Click="BrowseToolClick"/>
         <Button Content="Use automatic discovery" Click="AutoClick"/>
       </WrapPanel>

@@ -53,9 +53,11 @@ internal static partial class Program
             "JAVA_HOME","JDK_HOME","GRADLE_HOME","GRADLE_USER_HOME","KOTLIN_HOME","FLUTTER_ROOT","DART_SDK","ANDROID_HOME","ANDROID_SDK_ROOT"})
             Environment.SetEnvironmentVariable(name,null);
         LocalData.SelectPrivateTools();
+        string location=Path.Combine(store.Root,"runtimes");
         if(args.Contains("--separate-location"))
         {
             string scratch=Directory.CreateTempSubdirectory("COG-optional-").FullName;
+            location=Path.Combine(scratch,"COG-runtimes");
             LocalData.SecureDirectory(scratch);
             store.Change(state=>InstallStore.SwitchLocation(scratch,state));
             Check(store.Load().Location==Path.Combine(scratch,"COG-runtimes"),"Alternate runtime folder separate from Unicode profile");
@@ -154,5 +156,6 @@ internal static partial class Program
             Check(installed.TreeHash==await InstallFiles.Fingerprint(installed.Directory,cancel),
                 "Development checks leave the full "+key+" installation fingerprint unchanged");
         }
+        if(args.Contains("--verify-removal"))await VerifyRemoval(store,engine,location,cancel);
     }
 }

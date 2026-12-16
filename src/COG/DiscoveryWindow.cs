@@ -24,7 +24,7 @@ public partial class MainWindow
         firstRun=false;
         CheckedText.Text="Checked "+DateTime.Now.ToString("HH:mm");
         Event(Activity.Refreshed,unverifiedSettings!=""?unverifiedSettings:cli==null
-            ?"Codex CLI is unavailable. Open Installation Center or retry."
+            ?Navigation.SelectedIndex==14?"Choose a setup option or continue without installing.":"Codex CLI is unavailable. Open Installation Center or retry."
             :"Local checks complete. You can open Codex.");
         ApplyMonitor();
         if(Navigation.SelectedIndex==8 || settings.MonitorEnabled) await CheckGuardian();

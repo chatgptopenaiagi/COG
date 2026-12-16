@@ -144,6 +144,8 @@ public sealed partial class ReleaseCatalog(PackageTransport transport) : IReleas
         var item=release.GetProperty("assets").EnumerateArray().SingleOrDefault(a=>Regex.IsMatch(Value(a,"name"),spec.Pattern));
         if(item.ValueKind!=JsonValueKind.Object)throw new InvalidDataException("No supported Windows asset in the publisher's release.");
         string name=Value(item,"name");
+        if(id==ToolId.Cog && name!="COG-Setup-"+version+"-win-x64.exe")
+            throw new InvalidDataException("The COG installer filename does not match the release tag.");
         var uri=PackageTransport.Check(new Uri(Value(item,"browser_download_url")));
         if(Uri.UnescapeDataString(uri.AbsoluteUri)!=$"https://github.com/{spec.Repo}/releases/download/{publishedTag}/{name}")
             throw new InvalidDataException("Unexpected release destination.");

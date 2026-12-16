@@ -23,7 +23,7 @@ public static class SetupMessages
         _=>"Verification could not be completed. Refresh discovery and retry with a supported release."
     };
 }
-public sealed record InstallOutcome(InstallStage Status,string Message,int Completed);
+public sealed record InstallOutcome(InstallStage Status,string Message,int Completed,string? SetupPath=null);
 public sealed class InstallEngine(InstallStore store,PackageTransport transport)
 {
     public static bool InUse(InstallReceipt receipt)
@@ -87,6 +87,8 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
         if(index.Revision!=plan.Revision || index.Location!=plan.RuntimeRoot || store.Pending()!=null)
             throw new InvalidOperationException("The installation plan changed or an interrupted operation needs recovery. Refresh first.");
         var changes=plan.Changes;
+        if(changes.Any(e=>e.Release!.Format==PackageFormat.Setup && (e.Id!=ToolId.Cog || e!=changes[^1])))
+            throw new InvalidOperationException("The COG installer can only run after all other components. Refresh the plan.");
         var packages=changes.SelectMany(p=>p.Release!.Files).DistinctBy(f=>f.Hash).ToArray();
         long bytes=packages.Where(f=>!File.Exists(Path.Combine(store.Cache,f.Hash+(f.NpmLocation!=null?".tgz":".package"))))
             .Sum(f=>f.Bytes??16_777_216L);
@@ -121,7 +123,7 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
                 At(InstallStage.Planning,"Preparing "+id.Label()+" "+release.Version);
                 if(release.Format==PackageFormat.WinGet)
                 {
-                    if(id==ToolId.Codex && CodexProcesses.Snapshot().Any(p=>p.Role is ProcessRole.Cli or ProcessRole.Unclassified))
+                    if(WindowsPackages.BlocksUpdate(id,CodexProcesses.Snapshot()))
                         throw new InvalidOperationException("A Codex session is active. The external update has been deferred.");
                     At(InstallStage.Installing,"WinGet manages download, verification and installation. Finish any Windows prompts.");
                     externalStarted=true;
@@ -131,7 +133,7 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
                     evidence="WinGet package verification + local registration";
                     if(!await WindowsPackages.Registered(release,cancel))
                         throw new InstallFailure("WinGet did not confirm the requested version. Verify it in Installed apps.",-1);
-                    await VerifyExternal(id,cancel);
+                    await VerifyExternal(release,cancel);
                     committed=true;
                 }
                 else if(release.Format==PackageFormat.BuildTools)
@@ -160,9 +162,9 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
                         At(InstallStage.Staging,"The verified setup is ready for handoff.");
                         var setup=Path.Combine(store.Cache,"COG-"+release.Version+"-"+key.ToString("N")+".exe");
                         File.Copy(archives.Single(),setup,false);
-                        await PackageTransport.Verify(setup,release.Files.Single(),cancel);
+                        await CheckInstaller(setup,release,cancel);
                         Finish(transaction,InstallStage.PartiallyCompleted,evidence,null,"Setup is ready. Close COG to hand off to the installer, then reopen and verify.",false);
-                        return new(InstallStage.PartiallyCompleted,setup,completed);
+                        return new(InstallStage.PartiallyCompleted,"COG setup is ready for review.",completed,setup);
                     }
                     At(InstallStage.Staging,"Checking archive paths and preparing a new private version");
                     string? cli=entry.ExternalCodex=="@active"?index.Executable(ToolId.Codex):entry.ExternalCodex;
@@ -230,12 +232,40 @@ public sealed class InstallEngine(InstallStore store,PackageTransport transport)
         return new(InstallStage.Completed,$"Verified {completed} component(s). You can sign in or choose a project.",completed);
     }
 
-    static async Task VerifyExternal(ToolId id,CancellationToken token)
+    public static async Task CheckInstaller(string path,PackageRelease release,CancellationToken cancel)
     {
-        var path=LauncherIdentity.Known(id);
-        if(path==null)throw new InvalidOperationException("The package was registered but its launcher has not been found. Refresh after setup.");
-        var status=await SetupInspection.Probe(id,path,Ownership.PackageManager,token);
-        if(!status.Working)throw new InvalidOperationException("The installer ran but runtime validation was unsuccessful. Review the selected version.");
+        if(release.Id!=ToolId.Cog || release.Format!=PackageFormat.Setup || release.PackageId!="chatgptopenaiagi/COG" ||
+            release.Files is not [var file] || file.Name!="COG-Setup-"+release.Version+"-win-x64.exe")
+            throw new InvalidDataException("Unexpected installer identity. Review the release in Updates.");
+        InstallFiles.NoLink(path);
+        await PackageTransport.Verify(path,file,cancel);
+        var info=FileVersionInfo.GetVersionInfo(path);
+        if(info.ProductName?.Trim()!="COG Adaptive Guardian" || info.ProductVersion?.Trim()!=release.Version)
+            throw new InvalidDataException("The installer product or version differs from the release. Handoff stopped.");
+    }
+
+    static async Task VerifyExternal(PackageRelease release,CancellationToken token)
+    {
+        var id=release.Id;
+        // A previous executable can still be first on PATH after a package
+        // manager install. Its successful --version is not installation proof.
+        foreach(string path in SetupInspection.Locations(id).Where(Discovery.ValidFile).Distinct(Discovery.Paths).Take(32))
+        {
+            token.ThrowIfCancellationRequested();
+            if(!LauncherIdentity.CanProbe(id,path))continue;
+            var status=await SetupInspection.Probe(id,path,Ownership.PackageManager,token);
+            if(status.Working && WindowsPackages.MatchesRuntime(id,release.Version,status.Version))return;
+            if(id==ToolId.DotNet && status.Working)
+            {
+                var probe=Processes.StartInfo(path,"--list-sdks");
+                ToolActivation.Minimal(probe);
+                probe.WorkingDirectory=Environment.SystemDirectory;
+                var listed=await Processes.Run(probe,15,token);
+                if(listed.ExitCode==0 && listed.StandardOutput.Split('\n').Any(line=>
+                    line.StartsWith(release.Version+" [",StringComparison.Ordinal)))return;
+            }
+        }
+        throw new InvalidOperationException("WinGet registered the package but the requested runtime could not be verified. Select the installed program and verify it before use.");
     }
     static void Discard(PendingInstall item)
     {

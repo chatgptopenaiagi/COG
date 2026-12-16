@@ -14,6 +14,17 @@ try {
     Set-Content sample.txt 'Safe test content'
     git add sample.txt
     Check 'Clean staged source accepted' ((Audit) -eq 0)
+    Set-Content sample.txt ('X:'+'\Users\'+'PrivateFixture\Documents\sample')
+    git add sample.txt
+    Check 'Local profile paths withheld' ((Audit) -ne 0 -and $output.Contains('workstation path'))
+    New-Item -ItemType Directory -Path "$testRoot\docs\images" | Out-Null
+    Set-Content -LiteralPath 'docs/images/fixture.png' -Value 'Not an image'
+    git add docs/images/fixture.png
+    Check 'Unexpected screenshot structure rejected' ((Audit) -ne 0 -and $output.Contains('image metadata'))
+    git rm -q --cached -- docs/images/fixture.png
+    Set-Content sample.txt 'Safe test content'
+    git add sample.txt
+    Check 'Clean index after removal of unexpected image' ((Audit) -eq 0)
     # Obviously synthetic regex fixture; no usable credential is created or submitted.
     Set-Content sample.txt ('sk-'+('0'*32))
     git add sample.txt

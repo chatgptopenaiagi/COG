@@ -30,7 +30,7 @@ internal static partial class Program
             Requests.Add(id);
             if(id==ToolId.Java && version is "17" or "21" or "25")version+=".0.1+3";
             if(version=="")version=id switch {ToolId.Acp=>"2.16.0",ToolId.Codex=>"0.178.0",ToolId.Node=>"26.15.0",_=>"1.1.1"};
-            return Task.FromResult(new PackageRelease(id,version,"fixture","fixture",PackageFormat.Zip,
+            return Task.FromResult(new PackageRelease(id,version,"fixture","fixture",id==ToolId.Cog?PackageFormat.Setup:PackageFormat.Zip,
                 [Sample], "https://github.com/",NodeRanges:id==ToolId.Acp?[Constraint]:null,CodexRange:id==ToolId.Acp?"^0.177.4":null,
                 SuppliedCodex:id==ToolId.Acp?"0.177.4":null,BundledNpm:id==ToolId.Node?"11.21.3":null));
         }
@@ -53,6 +53,21 @@ internal static partial class Program
         Check(!fresh.Entries.Any(e=>e.Id is ToolId.PowerShell or ToolId.Git or ToolId.GitHub),"No optional shell or Git requirement");
         Check(fresh.Entries.Single(e=>e.Id==ToolId.Npm).Current.Status==Health.Missing,"Included dependencies are not described as verified before setup");
         var cliOnly=await planner.Plan(new([ToolId.Codex]),index,inventory,cancel);
+        var installed=new Dictionary<ToolId,ToolStatus>{{ToolId.Cog,new(ToolId.Cog,Health.Verified,"3.0.0")}};
+        var combined=await planner.Plan(new([ToolId.Cog,ToolId.Go,ToolId.DotNet],Versions:new Dictionary<ToolId,string>
+            {{ToolId.Cog,"3.1.0"}}),index,installed,cancel);
+        Check(combined.Changes.Select(e=>e.Id).SequenceEqual([ToolId.DotNet,ToolId.Go,ToolId.Cog]),
+            "Mixed plans finish all tools before handing off to COG setup");
+        var older=await planner.Plan(new([ToolId.Cog],Versions:new Dictionary<ToolId,string>{{ToolId.Cog,"2.0.0"}}),index,installed,cancel);
+        Check(!older.Allowed && older.Changes.Length==0,"Self-update cannot silently downgrade the current application");
+        Check(WindowsPackages.MatchesRuntime(ToolId.Java,"21.0.13.102","21.0.13.1") &&
+            !WindowsPackages.MatchesRuntime(ToolId.Java,"21.0.13.102","17.0.13.1") &&
+            !WindowsPackages.MatchesRuntime(ToolId.Codex,"0.178.0","0.177.4"),
+            "WinGet verification rejects a working but shadowing runtime from another version");
+        Check(ToolId.Rust.PackageId()==null && ToolId.Cargo.PackageId()==null,"Rustup versions never satisfy a compiler version requirement");
+        CodexProcess[] activeAdapter=[new(7,ProcessRole.AcpAdapter,null,null)];
+        Check(WindowsPackages.BlocksUpdate(ToolId.Codex,activeAdapter) && WindowsPackages.BlocksUpdate(ToolId.Node,activeAdapter) &&
+            !WindowsPackages.BlocksUpdate(ToolId.Ninja,activeAdapter),"An active adapter blocks changes to shared runtimes only");
         Check(cliOnly.Entries.Length==1 && cliOnly.Changes[0].Dependencies.Length==0,"Native CLI has no Node, ACP, npm or WinGet requirement");
         var useNpm=await planner.Plan(new([ToolId.Codex],Source:SourceKind.Npm),index,inventory,cancel);
         Check(useNpm.Entries.Select(e=>e.Id).SequenceEqual([ToolId.Node,ToolId.Npm,ToolId.Codex]),"Optional npm distribution has the proper dependency order");
@@ -125,6 +140,38 @@ internal static partial class Program
         var summary=SetupInspection.Machine(home,profile);
         Check(!summary.Universal && !summary.Android && !summary.Configuration,"A clean home has no registry requirement");
     }
+    static async Task DownloadCleanup(string profile,CancellationToken cancel)
+    {
+        var store=new InstallStore(profile);
+        var downloads=new DownloadCache(store);
+        string FileAt(string name)=>Path.Combine(store.Cache,name);
+        Directory.CreateDirectory(store.Cache);
+        string package=FileAt(Sample.Hash+".package");
+        string npm=FileAt(Convert.ToHexStringLower(SHA512.HashData(Bytes))+".tgz");
+        string changed=FileAt(Sample.Hash+".tgz");
+        string partial=package+".part";
+        string other=FileAt("leave-me.package");
+        foreach(string path in new[]{package,npm,changed,partial,other})File.WriteAllBytes(path,Bytes);
+        var review=await downloads.Preview(cancel);
+        Check(review.Items.Length==3 && review.Bytes==3*Bytes.Length && review.Retained==2,
+            "Cache preview recognizes complete packages by name and content and retains interrupted transfers");
+        using(store.Acquire())await MustFail<InvalidOperationException>(()=>downloads.Clear(review,cancel),
+            "Active installation takes precedence over download cleanup");
+        await MustFail<InvalidOperationException>(()=>new DownloadCache(new InstallStore(profile,Path.Combine(profile,"other-cache"))).Preview(cancel),
+            "External caches are outside the cleanup boundary");
+        await MustFail<OperationCanceledException>(()=>downloads.Clear(review,new CancellationToken(true)),
+            "Cancelled cleanup keeps downloaded files");
+        string late=Path.ChangeExtension(npm,"package");
+        File.WriteAllBytes(late,Bytes);
+        var previous=File.GetLastWriteTimeUtc(changed);
+        File.WriteAllBytes(changed,new byte[Bytes.Length]);
+        File.SetLastWriteTimeUtc(changed,previous);
+        var cleared=await downloads.Clear(review,cancel);
+        Check(cleared.Items.Length==2 && !File.Exists(package) && !File.Exists(npm) &&
+            new[]{partial,changed,other,late}.All(File.Exists),
+            "Cleanup rechecks content through an exclusive handle and retains later additions or changes");
+    }
+
     static async Task Network(string profile,CancellationToken cancel)
     {
         var cache=Path.Combine(profile,"downloads");
@@ -142,6 +189,7 @@ internal static partial class Program
         var final=await Download(net,cancel);
         Check(File.ReadAllBytes(final).SequenceEqual(Bytes) && !File.Exists(partial),"Resumed transfer must pass the publisher digest");
         await Download(net,cancel);Check(handler.Count==1,"Healthy cached file is rehashed without a network request");
+        await DownloadCleanup(Path.Combine(profile,"cleanup"),cancel);
         File.WriteAllBytes(final,new byte[Bytes.Length]);
         await MustFail<InvalidDataException>(()=>Download(new(new(new ScriptedHandler(_=>Reply(new byte[Bytes.Length])))),cancel),
             "Corrupt cache and damaged download rejected");
@@ -237,6 +285,10 @@ internal static partial class Program
         Check(File.Exists(later) && store.History().Last().Status==InstallStage.RecoveryRequired,
             "Post-commit file changes are preserved for review");
         var history=store.History().First();
+        string[] sources=["Python Software Foundation","Go releases","SQLite","Microsoft .NET","Google Android CLI",
+            "Google Dart archive","Microsoft Visual Studio Installer","Rust project • signed stable channel"];
+        var labels=EngineeringTable.Installation(sources.Select(s=>history with {Source=s}),[]);
+        Check(labels.Rows.Select(r=>r[7]).SequenceEqual(sources),"History preserves publisher evidence for managed and external sources");
         const string privateMarker="sk-fake-local-only-123";
         foreach(string ext in new[]{".csv",".txt",".json",".html"})
         {

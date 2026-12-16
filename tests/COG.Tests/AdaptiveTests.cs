@@ -103,6 +103,11 @@ internal static class AdaptiveTests
         check("Multiple live CLI instances distinguished from support processes",active.Count(p=>p.Role==ProcessRole.Cli)>=2 && active.Any(p=>p.Role==ProcessRole.CodeHost) && active.Any(p=>p.Role==ProcessRole.SandboxService));
         var original=active.Where(p=>p.Role==ProcessRole.Cli).ToArray();
         check("Refuse to replace a busy CLI",Updates.Busy(active,cli) && !Updates.Busy([],cli) && Updates.Busy([new(1,ProcessRole.Unclassified,null,null)],cli));
+        check("An App Server or ACP adapter is separate from terminal sessions and blocks in-place CLI updates",
+            CodexProcesses.Classify("codex-acp","fixture")==ProcessRole.AcpAdapter &&
+            CodexProcesses.Classify("codex-exec-server","fixture")==ProcessRole.ExecServer &&
+            new[]{ProcessRole.AppServer,ProcessRole.AcpAdapter,ProcessRole.ExecServer}.All(role=>
+                Updates.Busy([new(1,role,null,"fixture")],cli) && !CodexProcesses.Label(role).Contains("CLI process")));
         var channel=await Updates.Channel(cli,caps,token);
         check("Update channel confirmed with npm prefix and root",channel.Supported && channel.Command.Contains("@openai/codex@latest"));
         check("No assumed npm updater for unknown channel",!(await Updates.Channel(cli with {Channel=Distribution.Native},caps,token)).Supported);
@@ -183,6 +188,30 @@ internal static class AdaptiveTests
         retries.Clear();
         var bad=await Discovery.Verify(Discovery.Classify(cold,"test publisher")!,future,default,firstRun:true,retrying:retries.Add);
         check("A rejected private tool is never retried as a cold start",!bad.Install.Eligible && retries.Count==0);
+        string probe=Path.Combine(root,"recheck.cmd");
+        File.WriteAllText(probe,"""
+            @echo off
+            if "%~1"=="--version" (echo codex-cli 72.1.0& exit /b 0)
+            if exist "%~dp0answered" (echo Usage: codex [OPTIONS]& exit /b 0)
+            type nul > "%~dp0answered"
+            "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command "Start-Sleep -Seconds 20"
+            exit /b 8
+            """);
+        retries.Clear();
+        var known=Discovery.Classify(probe,"test selection")!;
+        var slowHelp=await Discovery.Verify(known,future,default,retrying:retries.Add,recheck:true);
+        check("Rechecking a previously working CLI retries just the timed-out help command",
+            slowHelp.Install.Eligible && retries.SequenceEqual(["--help"]));
+        File.WriteAllText(probe,"@echo off\r\nexit /b 5\r\n");
+        retries.Clear();
+        var rejected=await Discovery.Verify(known,future,default,retrying:retries.Add,recheck:true);
+        check("A failed command does not get a recheck retry",!rejected.Install.Eligible && retries.Count==0);
+        using(var cancel=new CancellationTokenSource())
+        {
+            cancel.Cancel();
+            try{await Discovery.Verify(known,future,cancel.Token,retrying:retries.Add,recheck:true);check("Recheck cancellation",false);}
+            catch(OperationCanceledException){check("Recheck respects caller cancellation",retries.Count==0);}
+        }
         future.CodexPath=Path.Combine(root,"future.cmd");
         async Task<CapabilitySet> Observe(string version,string flags)
         {

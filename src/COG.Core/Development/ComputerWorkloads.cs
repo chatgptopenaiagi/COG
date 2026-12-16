@@ -156,6 +156,7 @@ public sealed partial class VerificationLab
                 Write("main.rs",sample);
                 await Run("Compile Rust",tool.Path,["main.rs","-o","check.exe"],timeout:80);
                 await Native("check.exe");
+                if(includeRustAndroid)await RustAndroid();
             }
         }
         async Task Go()

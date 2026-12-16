@@ -55,7 +55,8 @@ public static class Updates
             if(process.Role==ProcessRole.Desktop) continue;
             // Hosts and services can keep files pinned. Unknown CLI roles are
             // deliberately included. Never attempt to stop another process.
-            if(process.Role is ProcessRole.Cli or ProcessRole.Unclassified || process.Image==null) return true;
+            if(process.Role is ProcessRole.Cli or ProcessRole.Unclassified or ProcessRole.AppServer or
+                ProcessRole.AcpAdapter or ProcessRole.ExecServer || process.Image==null) return true;
             string root=install.Channel==Distribution.Standalone ? install.Package :
                 Path.GetDirectoryName(install.Package.Length>0?install.Package:install.Path)!;
             if(process.Image.StartsWith(root+"\\",StringComparison.OrdinalIgnoreCase)) return true;

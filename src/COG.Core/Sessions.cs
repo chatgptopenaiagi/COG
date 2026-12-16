@@ -173,11 +173,11 @@ public static class SessionInventory
     }
 }
 
-public enum ProcessRole { Cli, CodeHost, SandboxService, Desktop, Unclassified }
+public enum ProcessRole { Cli, CodeHost, SandboxService, Desktop, Unclassified, AppServer, AcpAdapter, ExecServer }
 public sealed record CodexProcess(int Id,ProcessRole Role,DateTimeOffset? Started,string? Image)
 {
     public string Elapsed => Started is {} at ? (DateTimeOffset.UtcNow-at).ToString(@"d\.hh\:mm\:ss") : "Unknown";
-    public string Display => $"{Role}    PID {Id}    Started {Started?.ToLocalTime():g}    Elapsed {Elapsed}";
+    public string Display => $"{CodexProcesses.Label(Role)}    PID {Id}    Started {Started?.ToLocalTime():g}    Elapsed {Elapsed}";
 }
 public static class CodexProcesses
 {
@@ -185,6 +185,8 @@ public static class CodexProcesses
     {
         "codex-code-mode-host"=>ProcessRole.CodeHost,
         "codex-windows-sandbox-service"=>ProcessRole.SandboxService,
+        "codex-acp"=>ProcessRole.AcpAdapter,
+        "codex-exec-server"=>ProcessRole.ExecServer,
         "codex" when image==null=>ProcessRole.Unclassified,
         "codex" when image!.Contains(@"\WindowsApps\OpenAI.Codex_",StringComparison.OrdinalIgnoreCase)
             && !image.Contains(@"\resources\",StringComparison.OrdinalIgnoreCase)=>ProcessRole.Desktop,
@@ -194,7 +196,7 @@ public static class CodexProcesses
     public static CodexProcess[] Snapshot()
     {
         var list=new List<CodexProcess>();
-        foreach(var name in new[]{"codex","codex-code-mode-host","codex-windows-sandbox-service"})
+        foreach(var name in new[]{"codex","codex-code-mode-host","codex-windows-sandbox-service","codex-acp","codex-exec-server"})
             foreach(var proc in Process.GetProcessesByName(name))
                 using(proc)
                 {
@@ -205,12 +207,63 @@ public static class CodexProcesses
                 }
         return list.OrderBy(p=>p.Started).ToArray();
     }
+    // The process view and shared runtime updates request role hints. Filter locally to
+    // two documented entry points, never returning command lines or prompts.
+    // A prompt containing the words "app-server" does not make an agent a server.
+    const string RoleCheck="""
+        $ErrorActionPreference='Stop'
+        $filter="(Name='codex.exe' AND CommandLine LIKE '%app-server%') OR (Name='node.exe' AND CommandLine LIKE '%codex-acp%')"
+        foreach($p in Get-CimInstance -ClassName Win32_Process -Filter $filter -Property ProcessId,Name,CommandLine){
+            $s=$p.CommandLine -replace '\\','/'
+            if($p.Name -eq 'codex.exe' -and $s -match '^\s*(?:"(?:[^"]*/)?codex(?:\.exe)?"|(?:[^\s"]*/)?codex(?:\.exe)?)\s+(?:"app-server"|app-server)(?:$|\s)'){
+                'S'+$p.ProcessId
+            }elseif($p.Name -eq 'node.exe' -and $s -match '^\s*(?:"(?:[^"]*/)?node(?:\.exe)?"|(?:[^\s"]*/)?node(?:\.exe)?)\s+(?:"[^"]*/@agentclientprotocol/codex-acp/[^"]+\.[cm]?js"|[^\s"]*/@agentclientprotocol/codex-acp/[^\s"]+\.[cm]?js)(?:$|\s)'){
+                'A'+$p.ProcessId
+            }
+        }
+        """;
+    public static async Task<CodexProcess[]> DetailedSnapshot(CancellationToken token)
+    {
+        var fallback=Snapshot();
+        if(!File.Exists(Processes.WindowsPowerShell))return fallback;
+        var query=Processes.StartInfo(Processes.WindowsPowerShell,"-NoLogo","-NoProfile","-NonInteractive","-Command",RoleCheck);
+        ToolActivation.Minimal(query);
+        query.WorkingDirectory=Environment.SystemDirectory;
+        long start=DateTime.UtcNow.Ticks;
+        var result=await Processes.Run(query,6,token,4096,false);
+        token.ThrowIfCancellationRequested();
+        if(result.ExitCode!=0)return fallback;
+        var items=Snapshot().ToList();
+        foreach(var row in result.StandardOutput.Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries))
+        {
+            if(row.Length<2 || !int.TryParse(row[1..],out int id) || id<=0)continue;
+            int index=items.FindIndex(item=>item.Id==id);
+            if(row[0]=='S' && index>=0 && items[index] is {Role:ProcessRole.Cli,Started:{} since} && since.UtcTicks<=start)
+                items[index]=items[index] with {Role=ProcessRole.AppServer};
+            if(row[0]=='A' && index<0)
+            {
+                try
+                {
+                    using var proc=Process.GetProcessById(id);
+                    DateTimeOffset born=proc.StartTime;
+                    if(born.UtcTicks<=start && proc.ProcessName.Equals("node",StringComparison.OrdinalIgnoreCase))
+                        items.Add(new(id,ProcessRole.AcpAdapter,born,proc.MainModule?.FileName));
+                }
+                catch(Exception e) when(e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception){}
+            }
+        }
+        return items.OrderBy(p=>p.Started).ToArray();
+    }
+    public static string Label(ProcessRole role)=>role switch
+    {
+        ProcessRole.Cli=>"CLI process",ProcessRole.CodeHost=>"code host",ProcessRole.SandboxService=>"sandbox service",
+        ProcessRole.AppServer=>"Codex App Server",ProcessRole.AcpAdapter=>"ACP adapter",ProcessRole.ExecServer=>"execution server",
+        ProcessRole.Desktop=>"desktop process",_=>"unclassified process"
+    };
     public static string Summary(IEnumerable<CodexProcess> processes) =>
         string.Join("    •    ",processes.GroupBy(p=>p.Role).Select(g=>
         {
-            string role=g.Key switch {
-                ProcessRole.Cli=>"CLI process",ProcessRole.CodeHost=>"code host",ProcessRole.SandboxService=>"sandbox service",
-                ProcessRole.Desktop=>"desktop process",_=>"unclassified process"};
+            string role=Label(g.Key);
             return g.Count()+" "+role+(g.Count()==1?"":role.EndsWith("process")?"es":"s");
         }));
 }

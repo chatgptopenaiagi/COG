@@ -99,6 +99,7 @@ function Invoke-CogSetupTest {
         throw 'Stop. Uninstaller did not match the unique validation identity.'
     }
     $recorded=Get-CogDigest $uninstaller
+    $primaryFailure=$null
     try{
         Assert-CogDistribution 'Separate per-user uninstall registration' ($uninstall.DisplayVersion -eq '3.0.0')
         Confirm-CogPayload $destination 'Setup'
@@ -114,7 +115,12 @@ function Invoke-CogSetupTest {
             $LASTEXITCODE -eq 0 -and (Get-Content -LiteralPath $report -Raw|ConvertFrom-Json).failures -eq 0)
         Confirm-CogPayload $destination 'Setup'
     }
+    catch{$primaryFailure=$_; throw}
     finally{
+        if(Get-Process -Name COG -ErrorAction SilentlyContinue|Where-Object Path -eq $application){
+            $failure=if($primaryFailure){" $($primaryFailure.Exception.Message)"}else{''}
+            throw "Validation copy still in use. Its registration was retained for safe removal after exit.$failure"
+        }
         if([IO.Path]::GetFullPath($uninstaller) -ne (Join-Path $base "$id\unins000.exe") -or
             (Get-CogDigest $uninstaller) -ne $recorded -or (Get-Item -LiteralPath $destination).Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)){
             throw 'Unexpected change to the test uninstaller. Stopping before removal.'
@@ -123,6 +129,7 @@ function Invoke-CogSetupTest {
         $process=Start-Process -FilePath $uninstaller -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
         Assert-CogDistribution 'Validation uninstaller returned success' ($process.ExitCode -eq 0)
         $left=@(@($uninstallKey,$application,$uninstaller)+$links | Where-Object {Test-Path -LiteralPath $_})
+        if(Test-Path -LiteralPath $destination){$left+=@(Get-ChildItem -LiteralPath $destination -File -Recurse -Force)}
         Assert-CogDistribution 'Validation application, shortcuts and registration removed' ($left.Count -eq 0)
     }
 }
@@ -134,13 +141,15 @@ function Invoke-CogRegressionTest {
         $local=Join-Path $temp $name
         $null=New-Item -ItemType Directory -Path $local
         foreach($file in Get-ChildItem -LiteralPath $source -File){Copy-Item -LiteralPath $file.FullName -Destination $local}
-        $assembly=Join-Path $local 'COG.Core.dll'
-        Copy-Item -LiteralPath (Join-Path $folder 'publish-3.0.0\COG.Core.dll') -Destination $assembly
-        Assert-CogDistribution "$name uses the distributed core" ((Get-CogDigest $assembly) -eq $expected['COG.Core.dll'].sha256)
+        foreach($dependency in 'COG.Core.dll','BouncyCastle.Cryptography.dll'){
+            $assembly=Join-Path $local $dependency
+            Copy-Item -LiteralPath (Join-Path $folder 'publish-3.0.0' $dependency) -Destination $assembly
+            Assert-CogDistribution "$name uses the distributed $dependency" ((Get-CogDigest $assembly) -eq $expected[$dependency].sha256)
+        }
         $runner=Join-Path $local "$name.exe"
         $report=Join-Path $output "$name.json"
         if($name -eq 'COG.Tests'){& $runner $report}
-        if($name -eq 'COG.InstallTests'){& $runner --isolated --development --evidence $report}
+        if($name -eq 'COG.InstallTests'){& $runner --isolated --development --setup $setup --evidence $report}
         if($name -eq 'COG.LiveTests'){
             $previous=$env:COG_TEST_MXC
             try{

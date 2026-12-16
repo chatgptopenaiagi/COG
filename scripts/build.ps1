@@ -52,6 +52,10 @@ try{
     $noticesFile=Join-Path $evidence 'runtime-notices.txt'
     $cryptoKey=$assets.libraries.Keys | Where-Object {$_ -like 'BouncyCastle.Cryptography/*'} | Select-Object -First 1
     if(!$cryptoKey){throw 'Missing the OpenPGP runtime dependency.'}
+    $cryptoLock=(Get-Content 'src/COG.Core/packages.lock.json' -Raw | ConvertFrom-Json -AsHashtable).dependencies.Values |
+        ForEach-Object {$_['BouncyCastle.Cryptography']} | Where-Object {$_} | Select-Object -First 1
+    if(!$cryptoLock -or $assets.libraries[$cryptoKey].sha512 -cne $cryptoLock.contentHash -or
+        $cryptoKey -ne ('BouncyCastle.Cryptography/'+$cryptoLock.resolved)){throw 'The OpenPGP dependency does not match the source lock.'}
     $cryptoLicense=$assets.packageFolders.Keys | ForEach-Object {Join-Path $_ $assets.libraries[$cryptoKey].path 'LICENSE.md'} |
         Where-Object {Test-Path -LiteralPath $_} | Select-Object -First 1
     if(!$cryptoLicense){throw 'Missing the OpenPGP dependency license.'}

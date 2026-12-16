@@ -18,12 +18,22 @@ public sealed record EngineeringTable(string Title,string[] Columns,string[][] R
         string[] columns=["Operation","Time (UTC)","Component","Action","Previous","Requested","Installed","Source","Evidence","Seconds","Exit","Status","Recovery"];
         var rows=history.Select(h=>new[]{h.Operation.ToString("N"),h.Started.ToUniversalTime().ToString("O"),h.Id.Label(),
             h.Action.ToString(),Version(h.Previous),Version(h.Requested),Version(h.Installed),
-            h.Source is "npm registry" or "WinGet" or "OpenAI releases" or "Node.js Windows ZIP" or "GitHub releases" or
-                "Flutter SDK" or "Gradle distributions"?h.Source:"Local",
+            PublicSource(h.Source),
             Safe(h.Proof),h.Seconds.ToString(CultureInfo.InvariantCulture),h.ExitCode?.ToString()??"",h.Status.ToString(),Safe(h.Recovery)}).ToArray();
         return new("COG installation history",columns,rows,tools.ToDictionary(t=>t.Id.Label(),
             t=>string.Join(" • ",new[]{t.Status.ToString(),Version(t.Version),t.Owner.Label()}.Where(s=>s!=""))));
     }
+    // Receipts restored from older profiles can contain an installation path
+    // or an arbitrary description. Export only known provider names.
+    static string PublicSource(string source)=>source switch
+    {
+        "npm registry" or "WinGet" or "OpenAI releases" or "Node.js Windows ZIP" or "GitHub releases" or
+        "Flutter SDK" or "Gradle distributions" or "Python Software Foundation" or "Go releases" or
+        "SQLite" or "Microsoft .NET" or "Microsoft Visual Studio Installer" or "Google Android CLI" or
+        "Google Dart archive" or "Rust project • signed stable channel"=>source,
+        "" or "Local"=>"Local",
+        _=>"Withheld"
+    };
     public static string Safe(string value)
     {
         if(value.Length>640 || Regex.IsMatch(value,@"(?i)sk-[\w-]{12,}|gh[pousr]_|github_pat_|eyJ[\w-]*\.|[a-z]:[\\/]|\\\\|@|https?://|password|token[ =:]|api.?key|-----BEGIN"))
